@@ -21,8 +21,12 @@ logger = logging.getLogger(__name__)
 
 # Approximate per-1M-token USD pricing for cost-per-rescued-shipment accounting
 _PRICING_USD_PER_1M: dict[str, tuple[float, float]] = {
-    "gemini-2.0-flash": (0.10, 0.40),
-    "gemini-2.5-flash": (0.15, 0.60),
+    "gemini-2.5-flash-lite": (0.10, 0.40),
+    "gemini-3.1-flash-lite": (0.25, 1.50),
+    "gemini-3.5-flash-lite": (0.30, 2.50),
+    "gemini-3.6-flash": (1.50, 7.50),
+    "gemini-3.8-flash": (1.50, 7.50),
+    "gemini-3.1-pro": (2.00, 12.00),
     "gpt-4o-mini": (0.15, 0.60),
     "gpt-4.1-mini": (0.40, 1.60),
 }
@@ -113,7 +117,8 @@ async def _call_gemini(
     text = body["candidates"][0]["content"]["parts"][0]["text"]
     usage = body.get("usageMetadata", {})
     pt = int(usage.get("promptTokenCount", 0))
-    ct = int(usage.get("candidatesTokenCount", 0))
+    # Thinking tokens are billed at the output token rate on Gemini reasoning/thinking models.
+    ct = int(usage.get("candidatesTokenCount", 0)) + int(usage.get("thoughtsTokenCount", 0))
     data = json.loads(text)
     if not isinstance(data, dict):
         return None
