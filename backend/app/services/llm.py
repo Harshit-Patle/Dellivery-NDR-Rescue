@@ -87,6 +87,13 @@ async def call_llm_json(
             return await _call_gemini(settings, system_prompt, masked_user_prompt, preview)
         if provider == "openai":
             return await _call_openai(settings, system_prompt, masked_user_prompt, preview)
+    except httpx.HTTPStatusError as exc:
+        logger.warning(
+            "LLM call (%s) failed with HTTP %d, falling back to deterministic parser",
+            provider,
+            exc.response.status_code,
+        )
+        return None
     except Exception as exc:
         logger.warning("LLM call (%s) failed, falling back to deterministic parser: %s", provider, type(exc).__name__)
         return None

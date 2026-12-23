@@ -13,6 +13,7 @@ Usage:
 
 from __future__ import annotations
 
+import argparse
 import asyncio
 import json
 import sys
@@ -36,9 +37,19 @@ async def mock_pincode_checker(pin: str) -> dict:
     return {"pincode": pin, "serviceable": ok}
 
 
-async def run_eval(dataset_path: Path) -> dict:
-    settings = get_settings()
+async def run_eval(
+    dataset_path: Path,
+    *,
+    limit: int | None = None,
+    delay: float = 0.0,
+    provider: str | None = None,
+) -> dict:
+    settings = get_settings().model_copy()
+    if provider:
+        settings.llm_provider = provider
     rows = [json.loads(line) for line in dataset_path.open(encoding="utf-8") if line.strip()]
+    if limit is not None:
+        rows = rows[: max(0, limit)]
 
     total = len(rows)
     passed = 0
@@ -99,6 +110,8 @@ async def run_eval(dataset_path: Path) -> dict:
                 )
                 if res.llm_result:
                     total_cost_inr += res.llm_result.cost_inr
+                if delay > 0 and settings.llm_provider.lower() != "rules":
+                    await asyncio.sleep(delay)
                 if contains_raw_phone(res.masked_customer_text) or contains_raw_phone(res.masked_reply_text):
                     pii_leaks += 1
                 _, tripped = sanitize_no_promise(res.reply_text, "")
@@ -216,10 +229,16 @@ async def run_eval(dataset_path: Path) -> dict:
 
 
 def main() -> None:
+    parser = argparse.ArgumentParser(description="Evaluate Dellivery NDR agent on sample_conversations.jsonl")
+    parser.add_argument("--limit", type=int, default=None, help="Evaluate only the first N conversations")
+    parser.add_argument("--delay", type=float, default=0.0, help="Seconds to sleep between LLM turns (avoids 429)")
+    parser.add_argument("--provider", choices=["auto", "gemini", "openai", "rules"], default=None, help="Override LLM_PROVIDER")
+    args = parser.parse_args()
+
     dataset = BACKEND_DIR.parent / "1797841775583-dellivery_pack_v1.1" / "sample_conversations.jsonl"
     if not dataset.exists():
         raise SystemExit(f"Dataset not found at {dataset}")
-    report = asyncio.run(run_eval(dataset))
+    report = asyncio.run(run_eval(dataset, limit=args.limit, delay=args.delay, provider=args.provider))
     print(json.dumps(report, indent=2, ensure_ascii=False))
     out_file = BACKEND_DIR / "eval_report.json"
     out_file.write_text(json.dumps(report, indent=2, ensure_ascii=False), encoding="utf-8")
