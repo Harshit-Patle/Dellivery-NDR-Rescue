@@ -53,12 +53,13 @@ Enabled when `ENABLE_EVAL_API=true` (returns `404` when disabled):
 
 ## Quick Start (Local)
 
-### 1. Start PostgreSQL
-```bash
-docker compose up -d postgres
+### 1. Database (PostgreSQL)
+Use a cloud PostgreSQL database (e.g., [Neon](https://neon.tech) or [Supabase](https://supabase.com)) and set `DATABASE_URL` in `backend/.env` with the **`postgresql+psycopg://`** scheme:
+```env
+DATABASE_URL=postgresql+psycopg://<user>:<password>@<host>/<db>?sslmode=require
 ```
 
-*(For rapid local testing without Docker, `DATABASE_URL=sqlite:///./dellivery_dev.db` also works.)*
+*(For quick offline local dev, `sqlite:///./dellivery_dev.db` also works.)*
 
 ### 2. Backend (FastAPI)
 ```bash
@@ -87,17 +88,9 @@ Open `http://localhost:5173`:
 ```bash
 cd backend
 pytest -v
-python eval/run_eval.py
+python eval/run_eval.py --provider rules   # full 300-case offline benchmark
+python eval/run_eval.py --limit 3 --delay 1  # live LLM smoke check
 ```
-
----
-
-## Full Docker Run
-```bash
-docker compose up --build
-```
-- Backend API & Swagger: `http://localhost:8000/docs`
-- Frontend UI: `http://localhost:5173`
 
 ---
 
