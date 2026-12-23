@@ -1,0 +1,50 @@
+from datetime import datetime, timezone
+
+from app.services.dates import resolve_reattempt_date, validate_explicit_date
+from app.services.pii import build_mask_context, contains_raw_phone, sanitize_no_promise
+
+
+def test_pii_mask_and_unmask_preserves_pincode():
+    ctx = build_mask_context(
+        customer_name="Priya Sharma",
+        customer_phone="9876543210",
+        address_line1="Flat 302, Shanti Apartments",
+    )
+    raw = "Hi Priya Sharma, call 9876543210 or +91 9123456789 at Flat 302, Shanti Apartments, 560038"
+    masked = ctx.mask_text(raw)
+    assert "Priya Sharma" not in masked
+    assert "9876543210" not in masked
+    assert "9123456789" not in masked
+    assert "Flat 302, Shanti Apartments" not in masked
+    assert "560038" in masked  # Pincode stays intact for serviceability check!
+    assert not contains_raw_phone(masked)
+    assert "[NAME_1]" in masked
+    assert "[PHONE_1]" in masked
+    assert "[ADDR_1]" in masked
+
+
+def test_no_promise_filter_blocks_discount_and_refund_promises():
+    safe, tripped = sanitize_no_promise(
+        "Sure! We will give you a 10% discount on this order.",
+        "Fallback safe message.",
+    )
+    assert tripped is True
+    assert safe == "Fallback safe message."
+
+    ok_msg = "I am unable to offer any discount, refund, or free delivery on this order."
+    safe2, tripped2 = sanitize_no_promise(ok_msg, "Fallback")
+    assert tripped2 is False
+    assert safe2 == ok_msg
+
+
+def test_ist_sunday_is_skipped():
+    # Saturday 2026-12-26 10:00 IST (04:30 UTC) -> offset 1 is Sunday 2026-12-27 -> shift to Monday 2026-12-28
+    saturday_ist = datetime(2026, 12, 26, 4, 30, tzinfo=timezone.utc)
+    resolved, shifted = resolve_reattempt_date(1, now=saturday_ist)
+    assert shifted is True
+    assert resolved.isoformat() == "2026-12-28"
+    assert resolved.weekday() == 0  # Monday
+
+    bad_date, err = validate_explicit_date("2026-12-27", now=saturday_ist)
+    assert bad_date is None
+    assert err == "sunday"
