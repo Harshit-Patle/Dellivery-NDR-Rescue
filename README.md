@@ -20,7 +20,7 @@ End-to-end AI agent system that saves failed Cash-on-Delivery (COD) shipments ac
 | **Live Groq Smoke Test (`--limit 3 --delay 1`)** | **3 / 3 (100.0%)** — est. **₹0.0085** per rescued shipment *(well below ₹10 cap)* |
 | **Live TMS Sandbox E2E (`/api/eval/*`)** | `DLVSBBF2574C` → **`REATTEMPT_SCHEDULED`** (2 timeline events, zero duplicates) |
 
-> **Note:** On Render free tier, instances sleep after inactivity (~30–50s cold start). Hit `/health` once before demoing. Use **Sync TMS** (instead of local-only **Seed 25 Pilot NDRs**) in production.
+> **Note:** On Render free tier, instances sleep after inactivity (~30–50s cold start). Hit `/health` once before demoing. Use **Sync TMS** to pull live NDRs from your TMS sandbox.
 
 ---
 
@@ -98,7 +98,7 @@ npm run dev
 ```
 
 Open `http://localhost:5173`:
-- **Ops Console:** click **Seed 25 Pilot NDRs** to populate sample data immediately.
+- **Ops Console:** click **Sync TMS** to pull open NDRs from the live TMS sandbox.
 - **WhatsApp Chat Demo:** start a live chat in EN/Hinglish/Hindi/Tamil with one-click edge-case chips (`STOP`, bad pincode `41102`, discount ask, abusive message, off-topic).
 - **Brand Config:** customize tone, allowed actions, and languages per brand.
 

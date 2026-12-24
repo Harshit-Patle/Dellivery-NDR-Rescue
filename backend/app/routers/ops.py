@@ -2,10 +2,8 @@
 
 from __future__ import annotations
 
-import json
 import statistics
 from collections import Counter
-from pathlib import Path
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from pydantic import BaseModel
@@ -32,8 +30,6 @@ from app.schemas import (
 from app.services.orchestrator import (
     add_timeline,
     send_single_reminder_or_escalate,
-    start_conversation_for_ndr,
-    upsert_ndr_event,
     utcnow,
 )
 from app.services.pii import build_mask_context, mask_name_display, mask_phone_display
@@ -356,29 +352,6 @@ async def trigger_tms_sync(request: Request) -> dict:
     settings = get_settings()
     stats = await sync_open_ndrs_once(settings, request.app.state.tms_client, max_pages=3)
     return stats
-
-
-@router.post("/seed-pilot")
-def seed_pilot_sample(limit: int = Query(default=25, ge=1, le=200), db: Session = Depends(get_db)) -> dict:
-    """Seed sample NDRs from the local pilot pack so the ops console has realistic live rows."""
-    settings = get_settings()
-    ndr_path = Path(settings.pilot_pack_dir) / "ndr_events.jsonl"
-    if not ndr_path.exists():
-        raise HTTPException(
-            status_code=404,
-            detail="Pilot pack dataset is not bundled in this deployment. Use 'Sync TMS' or 'WhatsApp Chat Demo' instead.",
-        )
-    created = 0
-    with ndr_path.open(encoding="utf-8") as f:
-        for idx, line in enumerate(f):
-            if idx >= limit:
-                break
-            payload = json.loads(line)
-            ev, is_new = upsert_ndr_event(db, payload, source="seed")
-            if is_new:
-                start_conversation_for_ndr(db, ev, tms_api_key=settings.tms_api_key or None, is_eval=False)
-                created += 1
-    return {"seeded": created}
 
 
 @router.get("/writes")
