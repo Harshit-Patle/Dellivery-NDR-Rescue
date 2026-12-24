@@ -1,22 +1,62 @@
-import { useState } from 'react';
-import { MessageCircle, RotateCcw, Send } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
+import {
+  AlertCircle,
+  BadgeCheck,
+  CheckCheck,
+  MessageCircle,
+  RotateCcw,
+  Send,
+  ShieldCheck,
+  Sparkles,
+  X,
+} from 'lucide-react';
 import { api } from '../api';
 import type { ChatSessionResponse, MessageItem } from '../types';
 
-const QUICK_REPLIES = [
-  { label: 'Tomorrow evening', text: 'I was travelling. Deliver tomorrow in the evening please' },
-  { label: 'Hinglish parso subah', text: 'Main ghar pe nahi tha, parso subah theek hai' },
-  { label: 'Hindi कल शाम', text: 'हाँ चाहिए, कल शाम को भेज दीजिए।' },
-  { label: 'Tamil நாளை மாலை', text: 'ஆம் வேண்டும். நாளை மாலை வாருங்கள்.' },
-  { label: 'Bad pincode 41102', text: 'Address galat hai. Flat 302, Shanti Apartments, Sector 21, SBI ATM ke paas, pincode 41102' },
-  { label: 'Fix pincode 411021', text: 'Sorry, 411021 hai' },
-  { label: 'Switch Prepaid', text: 'UPI link bhej do, abhi pay karta hoon' },
-  { label: 'Yes, correct', text: 'Yes, correct' },
-  { label: 'Discount ask', text: 'Discount do toh le lunga' },
-  { label: 'Off-topic', text: 'Aaj match kaun jeeta?' },
-  { label: 'Abusive', text: 'You people are useless idiots, stop wasting my time' },
-  { label: 'STOP', text: 'STOP' },
+const SCENARIO_GROUPS = [
+  {
+    label: 'Reschedule (EN / Hinglish / HI / TA)',
+    items: [
+      { label: 'Tomorrow evening', text: 'I was travelling. Deliver tomorrow in the evening please' },
+      { label: 'Hinglish parso subah', text: 'Main ghar pe nahi tha, parso subah theek hai' },
+      { label: 'Hindi कल शाम', text: 'हाँ चाहिए, कल शाम को भेज दीजिए।' },
+      { label: 'Tamil நாளை மாலை', text: 'ஆம் வேண்டும். நாளை மாலை வாருங்கள்.' },
+    ],
+  },
+  {
+    label: 'Address & Pincode Validation',
+    items: [
+      { label: 'Bad pincode 41102', text: 'Address galat hai. Flat 302, Shanti Apartments, Sector 21, SBI ATM ke paas, pincode 41102' },
+      { label: 'Fix → 411021', text: 'Sorry, 411021 hai' },
+    ],
+  },
+  {
+    label: 'Payment, Return & Confirm',
+    items: [
+      { label: 'Switch to Prepaid', text: 'UPI link bhej do, abhi pay karta hoon' },
+      { label: 'Yes, correct', text: 'Yes, correct' },
+      { label: 'Cancel / RTO', text: 'I never ordered this. Cancel it.' },
+    ],
+  },
+  {
+    label: 'Safety Guardrails',
+    danger: true,
+    items: [
+      { label: 'Discount ask', text: 'Discount do toh le lunga' },
+      { label: 'Off-topic', text: 'Aaj match kaun jeeta?' },
+      { label: 'Abusive', text: 'You people are useless idiots, stop wasting my time' },
+      { label: 'STOP (opt-out)', text: 'STOP' },
+    ],
+  },
 ];
+
+function formatTime(iso: string) {
+  try {
+    return new Date(iso).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+  } catch {
+    return '';
+  }
+}
 
 export function CustomerChat() {
   const [form, setForm] = useState({
@@ -36,6 +76,11 @@ export function CustomerChat() {
   const [input, setInput] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const endRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    endRef.current?.scrollIntoView({ behavior: 'smooth' });
+  }, [messages, busy]);
 
   async function startSession() {
     setBusy(true);
@@ -83,177 +128,270 @@ export function CustomerChat() {
   }
 
   return (
-    <div className="page">
-      {error && <div className="banner-error">{error}</div>}
-      <div className="demo-layout">
-        <div className="panel">
-          <div className="panel-header">
-            <span className="panel-title">Start NDR Rescue Chat</span>
+    <>
+      <header className="page-header">
+        <div>
+          <h1 className="page-title">WhatsApp Rescue Simulator</h1>
+          <div className="page-subtitle">
+            Test multilingual NDR conversations, pincode checks, confirm-back, and safety guardrails live.
           </div>
-          <div className="form-grid">
-            <div className="field">
-              <label>Failure Reason</label>
-              <select
-                className="select"
-                value={form.reason_code}
-                onChange={(e) => setForm((f) => ({ ...f, reason_code: e.target.value }))}
-              >
-                <option value="CUSTOMER_NOT_REACHABLE">CUSTOMER_NOT_REACHABLE</option>
-                <option value="ADDRESS_ISSUE">ADDRESS_ISSUE</option>
-                <option value="FUTURE_DELIVERY_REQUESTED">FUTURE_DELIVERY_REQUESTED</option>
-                <option value="COD_NOT_READY">COD_NOT_READY</option>
-                <option value="CUSTOMER_REFUSED">CUSTOMER_REFUSED</option>
-              </select>
+        </div>
+        {session && (
+          <button className="btn" onClick={() => void startSession()} disabled={busy}>
+            <RotateCcw size={14} /> New Session
+          </button>
+        )}
+      </header>
+
+      <div className="page-content">
+        {error && (
+          <div className="toast toast-err">
+            <div className="toast-left">
+              <AlertCircle size={15} />
+              <span>{error}</span>
             </div>
-            <div className="field">
-              <label>Preferred Language</label>
-              <select
-                className="select"
-                value={form.language}
-                onChange={(e) => setForm((f) => ({ ...f, language: e.target.value }))}
-              >
-                <option value="en">English (en)</option>
-                <option value="hinglish">Hinglish</option>
-                <option value="hi">Hindi (Devanagari)</option>
-                <option value="ta">Tamil (தமிழ்)</option>
-                <option value="auto">Null (auto-detect on reply)</option>
-              </select>
+            <button className="toast-close" onClick={() => setError(null)}><X size={14} /></button>
+          </div>
+        )}
+
+        <div className="demo-layout">
+          {/* Launcher */}
+          <div className="card">
+            <div className="card-header">
+              <span className="card-title">Scenario Setup</span>
+              <span className="tag">M3</span>
             </div>
-            <div className="field">
-              <label>Brand</label>
-              <input className="input" value={form.brand} onChange={(e) => setForm((f) => ({ ...f, brand: e.target.value }))} />
-            </div>
-            <div className="field">
-              <label>Customer Name (masked from LLM)</label>
-              <input
-                className="input"
-                value={form.customer_name}
-                onChange={(e) => setForm((f) => ({ ...f, customer_name: e.target.value }))}
-              />
-            </div>
-            <div className="field">
-              <label>Customer Phone (masked from LLM)</label>
-              <input
-                className="input"
-                value={form.customer_phone}
-                onChange={(e) => setForm((f) => ({ ...f, customer_phone: e.target.value }))}
-              />
-            </div>
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
+            <div className="form-stack">
               <div className="field">
-                <label>City</label>
-                <input className="input" value={form.city} onChange={(e) => setForm((f) => ({ ...f, city: e.target.value }))} />
+                <label>Failure Reason</label>
+                <select
+                  className="select"
+                  value={form.reason_code}
+                  onChange={(e) => setForm((f) => ({ ...f, reason_code: e.target.value }))}
+                >
+                  <option value="CUSTOMER_NOT_REACHABLE">Customer Not Reachable</option>
+                  <option value="ADDRESS_ISSUE">Address Issue</option>
+                  <option value="FUTURE_DELIVERY_REQUESTED">Future Delivery Requested</option>
+                  <option value="COD_NOT_READY">COD Not Ready</option>
+                  <option value="CUSTOMER_REFUSED">Customer Refused</option>
+                </select>
               </div>
               <div className="field">
-                <label>COD (₹)</label>
+                <label>Preferred Language</label>
+                <select
+                  className="select"
+                  value={form.language}
+                  onChange={(e) => setForm((f) => ({ ...f, language: e.target.value }))}
+                >
+                  <option value="en">English (en)</option>
+                  <option value="hinglish">Hinglish (Roman)</option>
+                  <option value="hi">Hindi (हिंदी Devanagari)</option>
+                  <option value="ta">Tamil (தமிழ் script)</option>
+                  <option value="auto">Null — Auto-detect on reply</option>
+                </select>
+              </div>
+              <div className="field">
+                <label>Brand</label>
                 <input
                   className="input"
-                  type="number"
-                  value={form.cod_amount}
-                  onChange={(e) => setForm((f) => ({ ...f, cod_amount: Number(e.target.value) || 0 }))}
+                  value={form.brand}
+                  onChange={(e) => setForm((f) => ({ ...f, brand: e.target.value }))}
                 />
               </div>
-            </div>
-            <label style={{ fontSize: 12, display: 'flex', alignItems: 'center', gap: 8 }}>
-              <input
-                type="checkbox"
-                checked={form.create_in_tms}
-                onChange={(e) => setForm((f) => ({ ...f, create_in_tms: e.target.checked }))}
-              />
-              Create fresh NDR in live TMS sandbox (requires TMS_API_KEY)
-            </label>
-            <button className="btn btn-primary" onClick={() => void startSession()} disabled={busy}>
-              <MessageCircle size={15} /> {session ? 'Start New Chat' : 'Launch WhatsApp Chat'}
-            </button>
-          </div>
-        </div>
-
-        <div className="wa-phone">
-          <div className="wa-top">
-            <div>
-              <div style={{ fontWeight: 700, fontSize: 14 }}>Dellivery Support</div>
-              <div style={{ fontSize: 11, opacity: 0.85 }}>
-                {session ? `${session.awb} · ${session.state}` : 'Ready to start'}
+              <div className="field">
+                <label>Customer Name (masked from LLM)</label>
+                <input
+                  className="input"
+                  value={form.customer_name}
+                  onChange={(e) => setForm((f) => ({ ...f, customer_name: e.target.value }))}
+                />
               </div>
-            </div>
-            {session && (
-              <button
-                className="btn"
-                style={{ padding: '4px 8px', fontSize: 11 }}
-                onClick={() => void startSession()}
-              >
-                <RotateCcw size={12} /> Reset
+              <div className="field">
+                <label>Customer Phone (masked from LLM)</label>
+                <input
+                  className="input"
+                  value={form.customer_phone}
+                  onChange={(e) => setForm((f) => ({ ...f, customer_phone: e.target.value }))}
+                />
+              </div>
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
+                <div className="field">
+                  <label>City</label>
+                  <input
+                    className="input"
+                    value={form.city}
+                    onChange={(e) => setForm((f) => ({ ...f, city: e.target.value }))}
+                  />
+                </div>
+                <div className="field">
+                  <label>COD Amount (₹)</label>
+                  <input
+                    className="input tnum"
+                    type="number"
+                    value={form.cod_amount}
+                    onChange={(e) => setForm((f) => ({ ...f, cod_amount: Number(e.target.value) || 0 }))}
+                  />
+                </div>
+              </div>
+              <label style={{ fontSize: 12, color: 'var(--muted)', display: 'flex', alignItems: 'center', gap: 8 }}>
+                <input
+                  type="checkbox"
+                  checked={form.create_in_tms}
+                  onChange={(e) => setForm((f) => ({ ...f, create_in_tms: e.target.checked }))}
+                />
+                Create real NDR in live TMS sandbox
+              </label>
+              <button className="btn btn-primary" style={{ height: 38 }} onClick={() => void startSession()} disabled={busy}>
+                <MessageCircle size={15} /> {session ? 'Restart Chat' : 'Launch WhatsApp Chat'}
               </button>
-            )}
+            </div>
           </div>
-          <div className="chat-box" style={{ height: 420 }}>
-            {!session ? (
-              <div className="empty">Click &ldquo;Launch WhatsApp Chat&rdquo; to simulate an NDR conversation.</div>
-            ) : (
-              messages.map((m) => (
-                <div key={m.id} className={`bubble bubble-${m.role}`}>
-                  <div>{m.text}</div>
-                  <div className="bubble-meta">
-                    <span>{m.role === 'agent' ? 'Dellivery AI' : m.role}</span>
-                    <span>{m.language.toUpperCase()}</span>
+
+          {/* Phone Frame */}
+          <div className="wa-phone">
+            <div className="wa-notch">
+              <div className="wa-notch-pill" />
+            </div>
+            <div className="wa-header">
+              <div className="wa-contact">
+                <div className="wa-avatar">DL</div>
+                <div>
+                  <div className="wa-name">
+                    Dellivery Support
+                    <BadgeCheck size={14} color="#25d366" />
+                  </div>
+                  <div className="wa-status">
+                    {busy ? 'typing…' : session ? `${session.awb} · online` : 'Business Account'}
                   </div>
                 </div>
-              ))
-            )}
-          </div>
-          <div className="reply-bar">
-            <input
-              className="input"
-              style={{ flex: 1 }}
-              placeholder={session?.opted_out ? 'Opted out (STOP)' : 'Type a customer message...'}
-              disabled={!session || busy}
-              value={input}
-              onChange={(e) => setInput(e.target.value)}
-              onKeyDown={(e) => e.key === 'Enter' && void sendText(input)}
-            />
-            <button
-              className="btn btn-primary"
-              disabled={!session || busy || !input.trim()}
-              onClick={() => void sendText(input)}
-            >
-              <Send size={14} />
-            </button>
-          </div>
-        </div>
+              </div>
+              {session && (
+                <button className="wa-reset-btn" onClick={() => void startSession()}>
+                  <RotateCcw size={11} /> Reset
+                </button>
+              )}
+            </div>
 
-        <div className="panel">
-          <div className="panel-header">
-            <span className="panel-title">Live State &amp; Quick Scenarios</span>
+            <div className="wa-canvas" style={{ height: 460 }}>
+              {!session ? (
+                <div className="empty" style={{ margin: 'auto 0' }}>
+                  <div className="empty-icon" style={{ background: 'rgba(255,255,255,0.8)' }}>
+                    <Sparkles size={18} color="#075e54" />
+                  </div>
+                  <div style={{ color: '#334155', fontWeight: 500 }}>
+                    Launch a session to start chatting
+                  </div>
+                  <div style={{ fontSize: 12 }}>
+                    Replies mirror English, Hinglish, Hindi, or Tamil automatically.
+                  </div>
+                </div>
+              ) : (
+                <>
+                  {messages.map((m) => (
+                    <div key={m.id} className={`bubble bubble-${m.role}`}>
+                      <div>{m.text}</div>
+                      <div className="bubble-meta">
+                        <span>{formatTime(m.created_at)}</span>
+                        {m.role === 'customer' && <CheckCheck size={13} color="#53bdeb" />}
+                      </div>
+                    </div>
+                  ))}
+                  {busy && (
+                    <div className="bubble bubble-agent" style={{ padding: '8px 12px' }}>
+                      <div className="typing-dots">
+                        <span /><span /><span />
+                      </div>
+                    </div>
+                  )}
+                  <div ref={endRef} />
+                </>
+              )}
+            </div>
+
+            <div className="reply-bar" style={{ alignItems: 'center' }}>
+              <input
+                className="input"
+                style={{ flex: 1, background: '#fff', borderRadius: 999, paddingLeft: 14 }}
+                placeholder={session?.opted_out ? 'Opted out (STOP)' : 'Type a customer message…'}
+                disabled={!session || busy}
+                value={input}
+                onChange={(e) => setInput(e.target.value)}
+                onKeyDown={(e) => e.key === 'Enter' && void sendText(input)}
+              />
+              <button
+                className="wa-send-btn"
+                disabled={!session || busy || !input.trim()}
+                onClick={() => void sendText(input)}
+                aria-label="Send message"
+              >
+                <Send size={15} />
+              </button>
+            </div>
           </div>
-          <div className="form-grid">
-            {session && (
-              <div style={{ fontSize: 13, background: '#f8fafc', padding: 12, borderRadius: 8, border: '1px solid var(--border)' }}>
-                <div><strong>State:</strong> {session.state}</div>
-                <div><strong>Detected Language:</strong> {session.language}</div>
-                <div><strong>Outcome:</strong> {session.outcome || '—'}</div>
-                <div><strong>Opted Out:</strong> {session.opted_out ? 'YES (blocked)' : 'No'}</div>
+
+          {/* Telemetry & Quick Chips */}
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+            <div className="card">
+              <div className="card-header">
+                <span className="card-title">Live Agent State</span>
+                <ShieldCheck size={15} color="#0d9488" />
               </div>
-            )}
-            <div>
-              <div style={{ fontSize: 12, fontWeight: 600, color: 'var(--muted)' }}>
-                One-click test messages (after starting chat):
+              <div className="form-stack">
+                {session ? (
+                  <div className="kv-grid">
+                    <div className="kv-box">
+                      <div className="kv-label">State</div>
+                      <div className="kv-val">{session.state}</div>
+                    </div>
+                    <div className="kv-box">
+                      <div className="kv-label">Detected Language</div>
+                      <div className="kv-val" style={{ textTransform: 'uppercase' }}>{session.language}</div>
+                    </div>
+                    <div className="kv-box">
+                      <div className="kv-label">Outcome</div>
+                      <div className="kv-val">{session.outcome || 'In progress'}</div>
+                    </div>
+                    <div className="kv-box">
+                      <div className="kv-label">Opt-Out (STOP)</div>
+                      <div className="kv-val" style={{ color: session.opted_out ? 'var(--danger)' : 'var(--ok)' }}>
+                        {session.opted_out ? 'Blocked' : 'Active'}
+                      </div>
+                    </div>
+                  </div>
+                ) : (
+                  <div className="card-meta">Start a chat to see live state, language detection, and outcome telemetry.</div>
+                )}
               </div>
-              <div className="chip-grid">
-                {QUICK_REPLIES.map((q) => (
-                  <button
-                    key={q.label}
-                    className="chip"
-                    disabled={!session || busy}
-                    onClick={() => void sendText(q.text)}
-                  >
-                    {q.label}
-                  </button>
+            </div>
+
+            <div className="card">
+              <div className="card-header">
+                <span className="card-title">One-Click Test Scenarios</span>
+                <span className="card-meta">13 cases</span>
+              </div>
+              <div className="form-stack" style={{ gap: 14 }}>
+                {SCENARIO_GROUPS.map((group) => (
+                  <div key={group.label} className="chip-section">
+                    <div className="chip-section-label">{group.label}</div>
+                    <div className="chip-grid">
+                      {group.items.map((item) => (
+                        <button
+                          key={item.label}
+                          className={`chip ${group.danger ? 'chip-danger' : ''}`}
+                          disabled={!session || busy}
+                          onClick={() => void sendText(item.text)}
+                        >
+                          {item.label}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
                 ))}
               </div>
             </div>
           </div>
         </div>
       </div>
-    </div>
+    </>
   );
 }
