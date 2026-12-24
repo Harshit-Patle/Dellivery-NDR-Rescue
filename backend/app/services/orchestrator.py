@@ -448,6 +448,8 @@ async def handle_customer_message(
         address_line1=ndr_event.address_line1,
         allowed_actions=brand_cfg.allowed_actions,
         ops_contact_text=brand_cfg.ops_contact_text,
+        brand_tone=brand_cfg.tone,
+        brand_custom_note=brand_cfg.custom_note,
         pincode_checker=_check_pincode,
     )
 

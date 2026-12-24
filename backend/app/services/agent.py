@@ -340,6 +340,8 @@ async def process_customer_turn(
     address_line1: str,
     allowed_actions: list[str],
     ops_contact_text: str,
+    brand_tone: str = "warm_concise",
+    brand_custom_note: str = "",
     pincode_checker: PincodeChecker | None = None,
     now: datetime | None = None,
 ) -> AgentTurnOutput:
@@ -488,7 +490,9 @@ async def process_customer_turn(
         user_prompt = (
             f"NDR reason: {reason_code}\n"
             f"Current state: {state}\n"
-            f"Brand: {brand}\n"
+            f"Brand: {brand} (tone: {brand_tone})\n"
+            f"Allowed actions: {allowed_actions}\n"
+            f"Brand note: {brand_custom_note or 'none'}\n"
             f"City: {city}\n"
             f"Pending action: {pending}\n"
             f"Customer message (PII masked): {masked_customer_text}\n"

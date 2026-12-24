@@ -364,7 +364,10 @@ def seed_pilot_sample(limit: int = Query(default=25, ge=1, le=200), db: Session 
     settings = get_settings()
     ndr_path = Path(settings.pilot_pack_dir) / "ndr_events.jsonl"
     if not ndr_path.exists():
-        raise HTTPException(status_code=404, detail=f"Pilot pack file not found at {ndr_path}")
+        raise HTTPException(
+            status_code=404,
+            detail="Pilot pack dataset is not bundled in this deployment. Use 'Sync TMS' or 'WhatsApp Chat Demo' instead.",
+        )
     created = 0
     with ndr_path.open(encoding="utf-8") as f:
         for idx, line in enumerate(f):

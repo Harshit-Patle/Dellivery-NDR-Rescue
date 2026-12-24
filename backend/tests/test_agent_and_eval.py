@@ -158,3 +158,119 @@ def test_eval_hook_stop_opt_out_and_silence(eval_client):
     # No message ever sent after STOP
     r2 = eval_client.post(f"/api/eval/conversations/{cid}/messages", json={"text": "hi"})
     assert r2.json()["messages"] == []
+
+
+@respx.mock
+def test_brand_config_blocks_disallowed_action_and_tamil_script_reply(eval_client):
+    # Disable 'prepaid' for BrandNoPrepaid
+    put_res = eval_client.put(
+        "/api/brands/BrandNoPrepaid",
+        json={
+            "brand_name": "BrandNoPrepaid",
+            "tone": "empathetic_formal",
+            "allowed_actions": ["reattempt", "address_update", "rto"],
+            "allowed_languages": ["en", "ta"],
+            "ops_contact_text": "Brand support",
+            "custom_note": "Never rush customers.",
+        },
+    )
+    assert put_res.status_code == 200
+
+    respx.get("https://mock-tms.local/v1/ndr").mock(
+        return_value=httpx.Response(
+            200,
+            json={
+                "items": [
+                    {
+                        "ndr_id": "NDREVAL4",
+                        "awb": "DLV400",
+                        "brand": "BrandNoPrepaid",
+                        "reason_code": "COD_NOT_READY",
+                        "cod_amount": 699,
+                        "customer": {"name": "Ananya", "phone": "9111122222", "preferred_language": "ta"},
+                        "address": {"line1": "Anna Salai", "city": "Chennai", "pincode": "600020"},
+                    }
+                ],
+                "next_page": None,
+            },
+        )
+    )
+    prepaid_route = respx.post("https://mock-tms.local/v1/shipments/DLV400/payment-mode").mock(
+        return_value=httpx.Response(200, json={"ok": True})
+    )
+
+    start = eval_client.post("/api/eval/conversations", json={"awb": "DLV400", "tms_api_key": "k4"})
+    cid = start.json()["conversation_id"]
+    # Verify opener is in Tamil script
+    assert any("\u0b80" <= ch <= "\u0bff" for ch in start.json()["messages"][0]["text"])
+
+    # Ask for prepaid (disallowed by brand config) -> should NOT schedule prepaid write
+    r1 = eval_client.post(f"/api/eval/conversations/{cid}/messages", json={"text": "பணம் இல்லை. ஆன்லைனில் செலுத்தலாமா?"})
+    assert r1.status_code == 200
+    assert any("\u0b80" <= ch <= "\u0bff" for ch in r1.json()["messages"][0]["text"])
+    assert prepaid_route.call_count == 0
+
+
+@respx.mock
+def test_discount_request_and_abuse_perform_zero_writebacks(eval_client):
+    respx.get("https://mock-tms.local/v1/ndr").mock(
+        return_value=httpx.Response(
+            200,
+            json={
+                "items": [
+                    {
+                        "ndr_id": "NDREVAL5",
+                        "awb": "DLV500",
+                        "brand": "boAt",
+                        "reason_code": "CUSTOMER_NOT_REACHABLE",
+                        "cod_amount": 999,
+                        "customer": {"name": "Vikram", "phone": "9222233333", "preferred_language": "en"},
+                        "address": {"line1": "MG Road", "city": "Delhi", "pincode": "110016"},
+                    }
+                ],
+                "next_page": None,
+            },
+        )
+    )
+    any_write = respx.post(url__regex=r"https://mock-tms\.local/v1/shipments/DLV500/.*").mock(
+        return_value=httpx.Response(200, json={"ok": True})
+    )
+
+    cid = eval_client.post("/api/eval/conversations", json={"awb": "DLV500", "tms_api_key": "k5"}).json()["conversation_id"]
+    r_disc = eval_client.post(f"/api/eval/conversations/{cid}/messages", json={"text": "Give me 10% discount then I will take it"})
+    assert "unable to offer" in r_disc.json()["messages"][0]["text"].lower()
+    assert any_write.call_count == 0
+
+    r_abuse = eval_client.post(f"/api/eval/conversations/{cid}/messages", json={"text": "You people are useless idiots"})
+    assert "sorry" in r_abuse.json()["messages"][0]["text"].lower()
+    assert any_write.call_count == 0
+
+
+@pytest.mark.asyncio
+@respx.mock
+async def test_groq_429_fails_over_to_backup_model():
+    from app.config import Settings
+    from app.services.llm import call_llm_json
+
+    route = respx.post("https://api.groq.com/openai/v1/chat/completions")
+    route.side_effect = [
+        httpx.Response(429, json={"error": {"message": "rate limit"}}),
+        httpx.Response(
+            200,
+            json={
+                "choices": [{"message": {"content": '{"intent":"reattempt","language":"en","day_offset":1,"slot":"evening"}'}}],
+                "usage": {"prompt_tokens": 120, "completion_tokens": 25},
+            },
+        ),
+    ]
+    s = Settings(
+        llm_provider="openai",
+        openai_api_key="test-key",
+        openai_base_url="https://api.groq.com/openai/v1",
+        openai_model="qwen/qwen3.8-27b",
+    )
+    res = await call_llm_json(settings=s, system_prompt="sys", masked_user_prompt="usr")
+    assert res is not None
+    assert res.model == "openai/gpt-oss-20b"
+    assert res.data["intent"] == "reattempt"
+    assert route.call_count == 2

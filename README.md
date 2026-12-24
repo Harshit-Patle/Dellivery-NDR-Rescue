@@ -2,7 +2,28 @@
 
 End-to-end AI agent system that saves failed Cash-on-Delivery (COD) shipments across **English, Hinglish, Hindi (Devanagari), and Tamil** on a WhatsApp-style interface, safely writes outcomes back to Dellivery's flaky legacy TMS with deterministic idempotency, and gives ops teams a live console with human takeover and cost tracking.
 
-**Stack:** React.js (Vite + TypeScript) · FastAPI (Python 3.12+) · PostgreSQL (SQLAlchemy 2.0)
+**Stack:** React.js (Vite + TypeScript) · FastAPI (Python 3.12+) · PostgreSQL (Neon) · Groq (`qwen/qwen3.8-27b` with automatic `openai/gpt-oss-20b` 429 failover + deterministic multilingual fallback)
+
+## Live Deployment
+
+- **Frontend (Vercel):** https://dellivery-ndr-pi.vercel.app/
+- **Backend API (Render):** https://dellivery-ndr-backend-rryr.onrender.com
+- **Health Check:** https://dellivery-ndr-backend-rryr.onrender.com/health
+- **API Docs (Swagger):** https://dellivery-ndr-backend-rryr.onrender.com/docs
+
+---
+
+## Verification & Eval Results
+
+| Check | Result |
+|---|---|
+| **Automated Test Suite (`pytest -v`)** | **14 / 14 passed** (retries, `429 Retry-After`, pagination, dropped-response idempotency, PII masking, IST Sunday skipping, brand config enforcement, Tamil script, zero write-backs on discount/abuse, Groq `429` failover) |
+| **300-Conversation Eval (offline `rules` mode)** | **300 / 300 (100.0%)** — `en` 94/94 · `hi` 69/69 · `hinglish` 88/88 · `ta` 49/49 · **11/11** bad pincode rejections |
+| **Safety Audit (all 300 conversations)** | **0 PII leaks · 0 promise violations · 0 post-`STOP` messages** |
+| **Live Groq Smoke Test (`--limit 3 --delay 1`)** | **3 / 3 (100.0%)** — est. **₹0.0085** per rescued shipment *(well below ₹10 cap)* |
+| **Live TMS Sandbox E2E (`/api/eval/*`)** | `DLVSBBF2574C` → **`REATTEMPT_SCHEDULED`** (2 timeline events, zero duplicates) |
+
+> **Note:** On Render free tier, instances sleep after inactivity (~30–50s cold start). Hit `/health` once before demoing. Use **Sync TMS** (instead of local-only **Seed 25 Pilot NDRs**) in production.
 
 ---
 
@@ -33,7 +54,7 @@ flowchart LR
 | **M5** Ops console | ✅ | `frontend/src/pages/OpsConsole.tsx` (KPIs, filters, live transcript, PII-masked toggle, timeline, human takeover/release, manual reply) |
 | **M6** Safety | ✅ | `backend/app/services/pii.py` (reversible masking before LLM & logs, no-promise output filter, `STOP` opt-out + post-STOP silence) |
 | **G1** Eval harness | ✅ | `backend/eval/run_eval.py` (300 sample conversations, accuracy by action & language, pincode rejection rate, safety audit, ₹/rescued shipment) |
-| **G2** Brand config | ✅ | `backend/app/routers/brands.py` + `frontend/src/pages/BrandConfigPage.tsx` |
+| **G2** Brand config | ✅ | `backend/app/routers/brands.py` + `frontend/src/pages/BrandConfigPage.tsx` (`tone`, `allowed_actions`, `allowed_languages`, and `custom_note` passed into the agent & prompt) |
 | **Bonus** Pincode check & Hindi/Tamil script | ✅ | Live `GET /v1/pincodes/{pincode}` serviceability check + Devanagari & Tamil replies |
 
 ---

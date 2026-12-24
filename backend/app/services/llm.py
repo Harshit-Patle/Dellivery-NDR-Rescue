@@ -146,26 +146,45 @@ async def _call_openai(
     masked_user_prompt: str,
     preview: str,
 ) -> LlmResult | None:
-    model = settings.openai_model
-    url = f"{settings.openai_base_url.rstrip('/')}/chat/completions"
+    base_url = settings.openai_base_url.rstrip("/")
+    url = f"{base_url}/chat/completions"
     headers = {
         "Authorization": f"Bearer {settings.openai_api_key}",
         "Content-Type": "application/json",
     }
-    payload = {
-        "model": model,
-        "temperature": 0.1,
-        "response_format": {"type": "json_object"},
-        "messages": [
-            {"role": "system", "content": system_prompt},
-            {"role": "user", "content": masked_user_prompt},
-        ],
-    }
-    async with httpx.AsyncClient(timeout=20.0) as client:
-        resp = await client.post(url, headers=headers, json=payload)
-        resp.raise_for_status()
-        body = resp.json()
+    models_to_try = [settings.openai_model]
+    # On Groq free tier, each model has its own 10 RPM / 100 RPD quota.
+    # Fail over once to openai/gpt-oss-20b on HTTP 429 to double burst headroom.
+    if "api.groq.com" in base_url and settings.openai_model != "openai/gpt-oss-20b":
+        models_to_try.append("openai/gpt-oss-20b")
 
+    async with httpx.AsyncClient(timeout=20.0) as client:
+        resp: httpx.Response | None = None
+        used_model = settings.openai_model
+        for idx, model in enumerate(models_to_try):
+            used_model = model
+            payload = {
+                "model": model,
+                "temperature": 0.1,
+                "response_format": {"type": "json_object"},
+                "messages": [
+                    {"role": "system", "content": system_prompt},
+                    {"role": "user", "content": masked_user_prompt},
+                ],
+            }
+            resp = await client.post(url, headers=headers, json=payload)
+            if resp.status_code == 429 and idx < len(models_to_try) - 1:
+                logger.warning(
+                    "LLM model %s hit HTTP 429; failing over to %s",
+                    model,
+                    models_to_try[idx + 1],
+                )
+                continue
+            resp.raise_for_status()
+            break
+
+    assert resp is not None
+    body = resp.json()
     text = body["choices"][0]["message"]["content"]
     usage = body.get("usage", {})
     pt = int(usage.get("prompt_tokens", 0))
@@ -176,9 +195,9 @@ async def _call_openai(
     return LlmResult(
         data=data,
         provider="openai",
-        model=model,
+        model=used_model,
         prompt_tokens=pt,
         completion_tokens=ct,
-        cost_inr=estimate_cost_inr(model, pt, ct, settings.usd_to_inr),
+        cost_inr=estimate_cost_inr(used_model, pt, ct, settings.usd_to_inr),
         masked_prompt_preview=preview,
     )
