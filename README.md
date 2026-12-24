@@ -7,9 +7,6 @@ End-to-end AI agent system that saves failed Cash-on-Delivery (COD) shipments ac
 ## Live Deployment
 
 - **Frontend (Vercel):** https://dellivery-ndr-pi.vercel.app/
-- **Backend API (Render):** https://dellivery-ndr-backend-rryr.onrender.com
-- **Health Check:** https://dellivery-ndr-backend-rryr.onrender.com/health
-- **API Docs (Swagger):** https://dellivery-ndr-backend-rryr.onrender.com/docs
 
 ---
 
