@@ -1,0 +1,13 @@
+# Dellivery NDR Rescue
+
+> Multilingual AI operations console for recovering failed cash-on-delivery (COD) shipments across English, Hinglish, Hindi (Devanagari), and Tamil with idempotent TMS write-backs.
+
+## Key Capabilities
+- **Operations Console:** Live filterable NDR list, KPI targets, breakdown charts, shipment audit timeline, PII-masked transcript view, and one-click human takeover.
+- **WhatsApp Rescue Simulator:** Test multilingual delivery rescue conversations, weekday/date IST rules, pincode serviceability checks, landmark prompts, prepaid switches, and safety guardrails.
+- **Brand Configuration:** Per-brand voice/tone, allowed actions, enabled languages, and escalation copy.
+
+## Links
+- [Live App](https://dellivery-ndr-pi.vercel.app/)
+- [Robots Policy](https://dellivery-ndr-pi.vercel.app/robots.txt)
+- [Source Repository](https://github.com/Harshit-Patle/Dellivery-NDR-Rescue)

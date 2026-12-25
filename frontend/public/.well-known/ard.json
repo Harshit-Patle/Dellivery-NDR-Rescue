@@ -1,0 +1,13 @@
+{
+  "schema_version": "1.0",
+  "name": "Dellivery NDR Rescue",
+  "description": "Multilingual AI operations console for recovering failed cash-on-delivery shipments with idempotent TMS write-backs.",
+  "url": "https://dellivery-ndr-pi.vercel.app/",
+  "documentation": "https://dellivery-ndr-pi.vercel.app/llms.txt",
+  "capabilities": [
+    "ndr-recovery",
+    "multilingual-chat",
+    "ops-console",
+    "brand-configuration"
+  ]
+}
