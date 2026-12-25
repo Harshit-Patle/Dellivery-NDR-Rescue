@@ -159,7 +159,6 @@ export function CustomerChat() {
           <div className="card">
             <div className="card-header">
               <span className="card-title">Scenario Setup</span>
-              <span className="tag">M3</span>
             </div>
             <div className="form-stack">
               <div className="field">

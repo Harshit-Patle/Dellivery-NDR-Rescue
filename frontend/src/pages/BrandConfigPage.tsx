@@ -83,7 +83,7 @@ export function BrandConfigPage() {
         <div>
           <h1 className="page-title">Brand Configuration</h1>
           <div className="page-subtitle">
-            Control tone, allowed rescue actions, languages, and escalation copy per D2C brand (G2).
+            Control tone, allowed rescue actions, languages, and escalation copy per D2C brand.
           </div>
         </div>
         <div className="toolbar-group">

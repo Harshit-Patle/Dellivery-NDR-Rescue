@@ -31,7 +31,6 @@ export default function App() {
             >
               <LayoutDashboard size={16} />
               <span>Ops Console</span>
-              <span className="side-link-meta">M5</span>
             </button>
             <button
               className={`side-link ${tab === 'chat' ? 'active' : ''}`}
@@ -39,7 +38,6 @@ export default function App() {
             >
               <MessageSquare size={16} />
               <span>WhatsApp Demo</span>
-              <span className="side-link-meta">M3</span>
             </button>
             <button
               className={`side-link ${tab === 'brands' ? 'active' : ''}`}
@@ -47,7 +45,6 @@ export default function App() {
             >
               <SlidersHorizontal size={16} />
               <span>Brand Config</span>
-              <span className="side-link-meta">G2</span>
             </button>
           </nav>
         </div>
