@@ -50,6 +50,69 @@ const SCENARIO_GROUPS = [
   },
 ];
 
+const DEMO_PERSONAS = [
+  {
+    id: 'aarav',
+    label: 'Aarav · EN',
+    customer_name: 'Aarav Mehta',
+    customer_phone: '9876543210',
+    brand: 'boAt',
+    city: 'Bengaluru',
+    pincode: '560038',
+    cod_amount: 899,
+    language: 'en',
+    reason_code: 'CUSTOMER_NOT_REACHABLE',
+  },
+  {
+    id: 'priya',
+    label: 'Priya · Hinglish',
+    customer_name: 'Priya Sharma',
+    customer_phone: '9820112233',
+    brand: 'Plum',
+    city: 'Lucknow',
+    pincode: '226010',
+    cod_amount: 549,
+    language: 'hinglish',
+    reason_code: 'ADDRESS_ISSUE',
+  },
+  {
+    id: 'rohan',
+    label: 'Rohan · हिंदी',
+    customer_name: 'Rohan Verma',
+    customer_phone: '9711445566',
+    brand: 'Wakefit',
+    city: 'Jaipur',
+    pincode: '302018',
+    cod_amount: 1299,
+    language: 'hi',
+    reason_code: 'COD_NOT_READY',
+  },
+  {
+    id: 'karthik',
+    label: 'Karthik · தமிழ்',
+    customer_name: 'Karthik Iyer',
+    customer_phone: '9444009988',
+    brand: 'Snitch',
+    city: 'Chennai',
+    pincode: '600020',
+    cod_amount: 749,
+    language: 'ta',
+    reason_code: 'FUTURE_DELIVERY_REQUESTED',
+  },
+  {
+    id: 'neha',
+    label: 'Neha · Refused',
+    customer_name: 'Neha Patel',
+    customer_phone: '9898776655',
+    brand: 'Bewakoof',
+    city: 'Mumbai',
+    pincode: '400021',
+    cod_amount: 649,
+    language: 'en',
+    reason_code: 'CUSTOMER_REFUSED',
+  },
+];
+
 function formatTime(iso: string) {
   try {
     return new Date(iso).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
@@ -59,6 +122,7 @@ function formatTime(iso: string) {
 }
 
 export function CustomerChat() {
+  const [selectedPersona, setSelectedPersona] = useState<string>('aarav');
   const [form, setForm] = useState({
     reason_code: 'CUSTOMER_NOT_REACHABLE',
     language: 'en',
@@ -70,6 +134,21 @@ export function CustomerChat() {
     cod_amount: 899,
     create_in_tms: false,
   });
+
+  function applyPersona(p: (typeof DEMO_PERSONAS)[number]) {
+    setSelectedPersona(p.id);
+    setForm((prev) => ({
+      ...prev,
+      reason_code: p.reason_code,
+      language: p.language,
+      brand: p.brand,
+      customer_name: p.customer_name,
+      customer_phone: p.customer_phone,
+      city: p.city,
+      pincode: p.pincode,
+      cod_amount: p.cod_amount,
+    }));
+  }
 
   const [session, setSession] = useState<ChatSessionResponse | null>(null);
   const [messages, setMessages] = useState<MessageItem[]>([]);
@@ -162,6 +241,31 @@ export function CustomerChat() {
             </div>
             <div className="form-stack">
               <div className="field">
+                <label>Quick Customer Personas</label>
+                <div className="chip-grid" style={{ marginTop: 2 }}>
+                  {DEMO_PERSONAS.map((p) => (
+                    <button
+                      key={p.id}
+                      type="button"
+                      className="chip"
+                      style={
+                        selectedPersona === p.id
+                          ? {
+                              background: 'var(--accent-soft)',
+                              borderColor: 'var(--accent)',
+                              color: 'var(--accent-ink)',
+                              fontWeight: 600,
+                            }
+                          : undefined
+                      }
+                      onClick={() => applyPersona(p)}
+                    >
+                      {p.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+              <div className="field">
                 <label>Failure Reason</label>
                 <select
                   className="select"
@@ -202,7 +306,10 @@ export function CustomerChat() {
                 <input
                   className="input"
                   value={form.customer_name}
-                  onChange={(e) => setForm((f) => ({ ...f, customer_name: e.target.value }))}
+                  onChange={(e) => {
+                    setSelectedPersona('');
+                    setForm((f) => ({ ...f, customer_name: e.target.value }));
+                  }}
                 />
               </div>
               <div className="field">
