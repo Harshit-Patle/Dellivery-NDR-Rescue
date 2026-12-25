@@ -15,6 +15,7 @@ from app.config import Settings
 from app.services.dates import (
     WEEKDAY_NAMES_EN,
     format_date_human,
+    parse_explicit_date_offset,
     parse_weekday_offset,
     resolve_reattempt_date,
     today_ist,
@@ -631,30 +632,34 @@ async def process_customer_turn(
         or llm_intent == "address_update"
     )
     day_offset, slot = _extract_reattempt(text)
-    weekday_err: str | None = None
-    if day_offset is None:
-        wd_offset, weekday_err = parse_weekday_offset(text, now=now)
+    date_err: str | None = None
+    if day_offset is None and not has_addr:
+        ed_offset, date_err = parse_explicit_date_offset(text, now=now)
+        if ed_offset is not None:
+            day_offset = ed_offset
+    if day_offset is None and date_err is None:
+        wd_offset, date_err = parse_weekday_offset(text, now=now)
         if wd_offset is not None:
             day_offset = wd_offset
-    if day_offset is None and weekday_err is None and isinstance(llm_data.get("day_offset"), int):
+    if day_offset is None and date_err is None and isinstance(llm_data.get("day_offset"), int):
         day_offset = llm_data["day_offset"]
     if slot is None and llm_data.get("slot") in ("morning", "afternoon", "evening"):
         slot = llm_data["slot"]
 
-    # Merge any partial re-attempt info saved from the previous turn (e.g., Turn 1 "saturday", Turn 2 "evening").
+    # Merge any partial re-attempt info saved from the previous turn (e.g., Turn 1 "26 Dec" / "saturday", Turn 2 "evening").
     if pending and pending.get("action") == "reattempt" and not pending.get("ready"):
-        if day_offset is None and weekday_err is None and pending.get("day_offset") is not None:
+        if day_offset is None and date_err is None and pending.get("day_offset") is not None:
             day_offset = int(pending["day_offset"])
         if slot is None and pending.get("slot") in ("morning", "afternoon", "evening"):
             slot = pending["slot"]
 
-    # Explicit Sunday or out-of-window weekday feedback
-    if weekday_err in ("sunday", "out_of_range") and "reattempt" in allowed_actions:
+    # Explicit Sunday or out-of-window date/weekday feedback
+    if date_err in ("sunday", "out_of_range") and "reattempt" in allowed_actions:
         valid_str = ", ".join(format_date_human(d, lang) for d in valid_reattempt_dates(now))
         partial_pending = {"action": "reattempt", "ready": False}
         if slot:
             partial_pending["slot"] = slot
-        if weekday_err == "sunday":
+        if date_err == "sunday":
             reply = _t(
                 lang,
                 f"We don't deliver on Sundays. Please pick one of these available days: {valid_str}" + (f" ({slot} slot)." if slot else "."),

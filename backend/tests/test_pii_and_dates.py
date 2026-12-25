@@ -1,6 +1,11 @@
 from datetime import datetime, timezone
 
-from app.services.dates import parse_weekday_offset, resolve_reattempt_date, validate_explicit_date
+from app.services.dates import (
+    parse_explicit_date_offset,
+    parse_weekday_offset,
+    resolve_reattempt_date,
+    validate_explicit_date,
+)
 from app.services.pii import build_mask_context, contains_raw_phone, sanitize_no_promise
 
 
@@ -60,3 +65,22 @@ def test_parse_weekday_names_multilingual():
     assert parse_weekday_offset("monday", now=friday_ist) == (3, None)
     assert parse_weekday_offset("sunday", now=friday_ist) == (None, "sunday")
     assert parse_weekday_offset("wednesday", now=friday_ist) == (None, "out_of_range")
+
+
+def test_parse_explicit_calendar_dates():
+    # Friday 2026-12-25 14:30 UTC == 20:00 IST
+    friday_ist = datetime(2026, 12, 25, 14, 30, tzinfo=timezone.utc)
+    assert parse_explicit_date_offset("26 Dec", now=friday_ist) == (1, None)
+    assert parse_explicit_date_offset("26th December evening", now=friday_ist) == (1, None)
+    assert parse_explicit_date_offset("Dec 26", now=friday_ist) == (1, None)
+    assert parse_explicit_date_offset("26/12", now=friday_ist) == (1, None)
+    assert parse_explicit_date_offset("2026-12-28", now=friday_ist) == (3, None)
+    assert parse_explicit_date_offset("26th", now=friday_ist) == (1, None)
+    assert parse_explicit_date_offset("26 ko", now=friday_ist) == (1, None)
+    assert parse_explicit_date_offset("27 Dec", now=friday_ist) == (None, "sunday")
+    assert parse_explicit_date_offset("30 Dec", now=friday_ist) == (None, "out_of_range")
+    # Never false-match address street names
+    assert parse_explicit_date_offset("House 14, 2nd Cross, Kamaraj Nagar", now=friday_ist) == (None, None)
+    # Year rollover: Dec 30 -> Jan 2
+    dec30_ist = datetime(2026, 12, 30, 5, 0, tzinfo=timezone.utc)
+    assert parse_explicit_date_offset("2 Jan", now=dec30_ist) == (3, None)

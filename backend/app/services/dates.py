@@ -50,6 +50,126 @@ def parse_weekday_offset(text: str, now: datetime | None = None) -> tuple[int | 
     return offset, None
 
 
+_MONTHS: dict[str, int] = {
+    "jan": 1, "january": 1,
+    "feb": 2, "february": 2,
+    "mar": 3, "march": 3,
+    "apr": 4, "april": 4,
+    "may": 5,
+    "jun": 6, "june": 6,
+    "jul": 7, "july": 7,
+    "aug": 8, "august": 8,
+    "sep": 9, "sept": 9, "september": 9,
+    "oct": 10, "october": 10,
+    "nov": 11, "november": 11,
+    "dec": 12, "december": 12,
+}
+
+_MONTH_ALT = "|".join(sorted(_MONTHS.keys(), key=len, reverse=True))
+_ISO_DATE_RE = re.compile(r"(?<!\d)(20\d{2})[-/](0?[1-9]|1[0-2])[-/](0?[1-9]|[12]\d|3[01])(?!\d)")
+_DMY_DATE_RE = re.compile(r"(?<!\d)(0?[1-9]|[12]\d|3[01])[/-](0?[1-9]|1[0-2])(?:[/-](20\d{2}))?(?!\d)")
+_DAY_MONTH_RE = re.compile(rf"(?i)(?<!\d)(0?[1-9]|[12]\d|3[01])(?:st|nd|rd|th)?\s+(?:of\s+)?({_MONTH_ALT})(?:\s+(20\d{{2}}))?\b")
+_MONTH_DAY_RE = re.compile(rf"(?i)\b({_MONTH_ALT})\s+(0?[1-9]|[12]\d|3[01])(?:st|nd|rd|th)?(?:\s*,?\s*(20\d{{2}}))?(?!\d)")
+_ORDINAL_DAY_RE = re.compile(
+    r"(?i)(?<!\d)(0?[1-9]|[12]\d|3[01])(?:st|nd|rd|th)\b"
+    r"|(?<!\d)(0?[1-9]|[12]\d|3[01])\s*(?:ko|tareekh|tarikh|tarik|तारीख|தேதி)\b"
+    r"|^\s*(0?[1-9]|[12]\d|3[01])\s*$"
+)
+
+
+def parse_explicit_date_offset(text: str, now: datetime | None = None) -> tuple[int | None, str | None]:
+    """Parse explicit calendar dates relative to today (IST).
+
+    Supports:
+    - ISO: 2026-12-26
+    - Indian DD/MM or DD-MM (optional YYYY): 26/12, 26-12-2026
+    - Named month: 26 Dec, 26th December, Dec 26, 2 Jan
+    - Day-of-month in delivery context: 26th, 26 ko, 26 तारीख, or bare "26"
+
+    Returns (day_offset, None) | (None, "sunday") | (None, "out_of_range") | (None, None).
+    """
+    if not text:
+        return None, None
+    base = today_ist(now)
+    target: date | None = None
+
+    m = _ISO_DATE_RE.search(text)
+    if m:
+        try:
+            target = date(int(m.group(1)), int(m.group(2)), int(m.group(3)))
+        except ValueError:
+            return None, "out_of_range"
+
+    if target is None:
+        m = _DAY_MONTH_RE.search(text)
+        if m:
+            day_i, mon_i = int(m.group(1)), _MONTHS[m.group(2).lower()]
+            yr_i = int(m.group(3)) if m.group(3) else base.year
+            try:
+                target = date(yr_i, mon_i, day_i)
+                if not m.group(3) and (target - base).days < -180:
+                    target = date(yr_i + 1, mon_i, day_i)
+            except ValueError:
+                return None, "out_of_range"
+
+    if target is None:
+        m = _MONTH_DAY_RE.search(text)
+        if m:
+            mon_i, day_i = _MONTHS[m.group(1).lower()], int(m.group(2))
+            yr_i = int(m.group(3)) if m.group(3) else base.year
+            try:
+                target = date(yr_i, mon_i, day_i)
+                if not m.group(3) and (target - base).days < -180:
+                    target = date(yr_i + 1, mon_i, day_i)
+            except ValueError:
+                return None, "out_of_range"
+
+    if target is None:
+        m = _DMY_DATE_RE.search(text)
+        if m:
+            day_i, mon_i = int(m.group(1)), int(m.group(2))
+            yr_i = int(m.group(3)) if m.group(3) else base.year
+            try:
+                target = date(yr_i, mon_i, day_i)
+                if not m.group(3) and (target - base).days < -180:
+                    target = date(yr_i + 1, mon_i, day_i)
+            except ValueError:
+                return None, "out_of_range"
+
+    if target is None:
+        m = _ORDINAL_DAY_RE.search(text)
+        if m:
+            day_str = m.group(1) or m.group(2) or m.group(3)
+            # Avoid false matches on addresses like "2nd Cross" or "1st Floor"
+            lowered = text.lower()
+            if not re.search(r"\b(?:cross|floor|main|stage|block|phase|street|lane|sector)\b", lowered):
+                day_i = int(day_str)
+                # Try current month, else next month (handles e.g. "2nd" on Dec 30)
+                try:
+                    cand = date(base.year, base.month, day_i)
+                except ValueError:
+                    cand = None
+                if cand is None or (cand - base).days < -15:
+                    nm = 1 if base.month == 12 else base.month + 1
+                    ny = base.year + 1 if base.month == 12 else base.year
+                    try:
+                        target = date(ny, nm, day_i)
+                    except ValueError:
+                        return None, "out_of_range"
+                else:
+                    target = cand
+
+    if target is None:
+        return None, None
+
+    delta = (target - base).days
+    if delta < 0 or delta > 3:
+        return None, "out_of_range"
+    if target.weekday() == 6:
+        return None, "sunday"
+    return delta, None
+
+
 def today_ist(now: datetime | None = None) -> date:
     if now is None:
         return datetime.now(IST).date()

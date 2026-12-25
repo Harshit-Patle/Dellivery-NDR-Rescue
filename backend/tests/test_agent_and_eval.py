@@ -377,3 +377,43 @@ def test_address_update_prompts_for_missing_landmark_then_saves(eval_client):
     assert r3.status_code == 200
     assert addr_route.call_count == 1
     assert b"SBI ATM" in captured_body[0]
+
+
+@respx.mock
+def test_explicit_calendar_date_end_to_end(eval_client):
+    from app.services.dates import valid_reattempt_dates
+
+    target = valid_reattempt_dates()[-1]
+    respx.get("https://mock-tms.local/v1/ndr").mock(
+        return_value=httpx.Response(
+            200,
+            json={
+                "items": [
+                    {
+                        "ndr_id": "NDREVAL8",
+                        "awb": "DLV800",
+                        "brand": "boAt",
+                        "reason_code": "FUTURE_DELIVERY_REQUESTED",
+                        "cod_amount": 749,
+                        "customer": {"name": "Dev", "phone": "9444455555", "preferred_language": "en"},
+                        "address": {"line1": "10 Main Rd", "city": "Mumbai", "pincode": "400001"},
+                    }
+                ],
+                "next_page": None,
+            },
+        )
+    )
+    reattempt_route = respx.post("https://mock-tms.local/v1/shipments/DLV800/reattempt").mock(
+        return_value=httpx.Response(200, json={"scheduled": True})
+    )
+
+    cid = eval_client.post("/api/eval/conversations", json={"awb": "DLV800", "tms_api_key": "k8"}).json()["conversation_id"]
+    date_phrase = target.strftime("%d %b") + " evening"
+    r1 = eval_client.post(f"/api/eval/conversations/{cid}/messages", json={"text": date_phrase})
+    msg1 = r1.json()["messages"][0]["text"].lower()
+    assert target.strftime("%d %b").lower() in msg1 and "evening" in msg1 and "confirm" in msg1
+    assert reattempt_route.call_count == 0
+
+    r2 = eval_client.post(f"/api/eval/conversations/{cid}/messages", json={"text": "yes"})
+    assert target.isoformat() in r2.json()["messages"][0]["text"]
+    assert reattempt_route.call_count == 1
