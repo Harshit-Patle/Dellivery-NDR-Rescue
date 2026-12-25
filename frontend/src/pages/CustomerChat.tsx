@@ -195,19 +195,34 @@ export function CustomerChat() {
   const [session, setSession] = useState<ChatSessionResponse | null>(null);
   const [messages, setMessages] = useState<MessageItem[]>([]);
   const [existingConvs, setExistingConvs] = useState<ConversationSummary[]>([]);
+  const [loadingConvs, setLoadingConvs] = useState(true);
   const [loadedConvId, setLoadedConvId] = useState<string>('');
   const [input, setInput] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const endRef = useRef<HTMLDivElement | null>(null);
 
+  async function refreshExistingConvs(retry = false) {
+    setLoadingConvs(true);
+    try {
+      const list = await api.listConversations({ limit: '500' });
+      setExistingConvs(list);
+    } catch (e) {
+      if (retry) {
+        setTimeout(() => {
+          void refreshExistingConvs(false);
+        }, 2500);
+      } else {
+        setError(`Could not load synced users: ${(e as Error).message}`);
+      }
+    } finally {
+      setLoadingConvs(false);
+    }
+  }
+
   useEffect(() => {
-    api
-      .listConversations({ limit: '500' })
-      .then(setExistingConvs)
-      .catch(() => {
-        /* non-fatal if backend is still waking up */
-      });
+    void refreshExistingConvs(true);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   async function loadExistingConversation(convId: string, keepPersonaId = '') {
@@ -334,9 +349,22 @@ export function CustomerChat() {
             </div>
             <div className="form-stack" style={{ padding: '10px 14px', gap: 9 }}>
               <div className="field" style={{ gap: 3 }}>
-                <label htmlFor="existing-conv-select" style={{ fontSize: 11.5 }}>
-                  Open Synced User ({existingConvs.length})
-                </label>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                  <label htmlFor="existing-conv-select" style={{ fontSize: 11.5 }}>
+                    Open Synced User ({loadingConvs && existingConvs.length === 0 ? '…' : existingConvs.length})
+                  </label>
+                  <button
+                    type="button"
+                    className="btn btn-sm"
+                    style={{ height: 22, padding: '0 6px', fontSize: 11 }}
+                    onClick={() => void refreshExistingConvs(false)}
+                    disabled={loadingConvs}
+                    title="Refresh synced users list"
+                    aria-label="Refresh synced users"
+                  >
+                    <RotateCcw size={11} className={loadingConvs ? 'spin' : ''} />
+                  </button>
+                </div>
                 <select
                   id="existing-conv-select"
                   className="select"
@@ -346,9 +374,11 @@ export function CustomerChat() {
                   disabled={busy || existingConvs.length === 0}
                 >
                   <option value="">
-                    {existingConvs.length === 0
-                      ? 'No synced users yet — launch below'
-                      : 'Select any synced customer / AWB…'}
+                    {loadingConvs && existingConvs.length === 0
+                      ? 'Loading synced users…'
+                      : existingConvs.length === 0
+                        ? 'No synced users yet — click ↻ or launch below'
+                        : 'Select any synced customer / AWB…'}
                   </option>
                   {existingConvs.map((c) => (
                     <option key={c.id} value={c.id}>
