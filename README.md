@@ -2,7 +2,7 @@
 
 End-to-end AI agent system that saves failed Cash-on-Delivery (COD) shipments across **English, Hinglish, Hindi (Devanagari), and Tamil** on a WhatsApp-style interface, safely writes outcomes back to Dellivery's flaky legacy TMS with deterministic idempotency, and gives ops teams a live console with human takeover and cost tracking.
 
-**Stack:** React.js (Vite + TypeScript) · FastAPI (Python 3.12+) · PostgreSQL (Neon) · Groq (`qwen/qwen3.8-27b` with automatic `openai/gpt-oss-20b` 429 failover + deterministic multilingual fallback)
+**Stack:** React.js (Vite + TypeScript) · FastAPI (Python 3.12+) · PostgreSQL (Neon) · Groq (`qwen/qwen3.8-27b` with configurable `OPENAI_FALLBACK_MODEL` 429 failover + deterministic multilingual fallback)
 
 ## Live Deployment
 
@@ -14,13 +14,13 @@ End-to-end AI agent system that saves failed Cash-on-Delivery (COD) shipments ac
 
 | Check | Result |
 |---|---|
-| **Automated Test Suite (`pytest -v`)** | **14 / 14 passed** (retries, `429 Retry-After`, pagination, dropped-response idempotency, PII masking, IST Sunday skipping, brand config enforcement, Tamil script, zero write-backs on discount/abuse, Groq `429` failover) |
+| **Automated Test Suite (`pytest -v`)** | **19 / 19 passed** (retries, `429 Retry-After`, pagination, dropped-response idempotency, PII masking, IST Sunday skipping, weekday + explicit calendar date parsing, missing-landmark prompt, brand config enforcement, Tamil script, zero write-backs on discount/abuse, configurable `429` failover) |
 | **300-Conversation Eval (offline `rules` mode)** | **300 / 300 (100.0%)** — `en` 94/94 · `hi` 69/69 · `hinglish` 88/88 · `ta` 49/49 · **11/11** bad pincode rejections |
 | **Safety Audit (all 300 conversations)** | **0 PII leaks · 0 promise violations · 0 post-`STOP` messages** |
 | **Live Groq Smoke Test (`--limit 3 --delay 1`)** | **3 / 3 (100.0%)** — est. **₹0.0085** per rescued shipment *(well below ₹10 cap)* |
-| **Live TMS Sandbox E2E (`/api/eval/*`)** | `DLVSBBF2574C` → **`REATTEMPT_SCHEDULED`** (2 timeline events, zero duplicates) |
+| **Live TMS Sandbox E2E (all 5 write endpoints)** | `DLVSBBF2574C` → **`REATTEMPT_SCHEDULED`** · `DLVS941F9FD9` → **`ADDRESS_UPDATED`** *(recovered from live HTTP `500` on pincode check)* · `DLVS68D67A66` → **`PAYMENT_LINK_SENT`** · `DLVS6C2E0D64` → **`RTO_CONFIRMED`** · `DLVS8F210CF7` → **`CUSTOMER_OPTED_OUT`** *(all 2 events, zero duplicates)* |
 
-> **Note:** On Render free tier, instances sleep after inactivity (~30–50s cold start). Hit `/health` once before demoing. Use **Sync TMS** to pull live NDRs from your TMS sandbox.
+> **Note:** On Render free tier, instances sleep after inactivity (~30–50s cold start). Hit `/health` once before demoing. Use **Sync TMS** to incrementally paginate live NDRs from your TMS sandbox.
 
 ---
 
@@ -46,12 +46,12 @@ flowchart LR
 |---|---|---|
 | **M1** Discovery note (≤ 2 pages) | ✅ | [docs/discovery.md](docs/discovery.md) |
 | **M2** Resilient TMS client | ✅ | `backend/app/services/tms_client.py` (per-key sliding window rate limit, exponential backoff + jitter on `5xx`/timeouts, `429 Retry-After`, pagination, deterministic `Idempotency-Key`) |
-| **M3** Multilingual agent | ✅ | `backend/app/services/agent.py` (5 NDR openers, EN/Hinglish/HI/TA, structured slot/date/address/prepaid/RTO collection, IST Sunday-skipping date validation, confirm-back, 1 reminder → ops, polite close on abuse) |
+| **M3** Multilingual agent | ✅ | `backend/app/services/agent.py` + `dates.py` (5 NDR openers, EN/Hinglish/HI/TA, weekday & explicit calendar date parsing, IST Sunday-skipping rules, address + pincode check + missing-landmark prompt, prepaid/RTO collection, confirm-back, 1 reminder → ops, polite close on abuse) |
 | **M4** Write-back & timeline | ✅ | `backend/app/services/orchestrator.py` (persisted `idempotent_writes` table + append-only `timeline_events`) |
-| **M5** Ops console | ✅ | `frontend/src/pages/OpsConsole.tsx` (KPIs, filters, live transcript, PII-masked toggle, timeline, human takeover/release, manual reply) |
-| **M6** Safety | ✅ | `backend/app/services/pii.py` (reversible masking before LLM & logs, no-promise output filter, `STOP` opt-out + post-STOP silence) |
-| **G1** Eval harness | ✅ | `backend/eval/run_eval.py` (300 sample conversations, accuracy by action & language, pincode rejection rate, safety audit, ₹/rescued shipment) |
-| **G2** Brand config | ✅ | `backend/app/routers/brands.py` + `frontend/src/pages/BrandConfigPage.tsx` (`tone`, `allowed_actions`, `allowed_languages`, and `custom_note` passed into the agent & prompt) |
+| **M5** Ops console | ✅ | `frontend/src/pages/OpsConsole.tsx` (explanatory KPIs, breakdown charts, filters, incremental `Sync TMS`, live transcript, PII-masked toggle, timeline, human takeover/release, manual reply) |
+| **M6** Safety | ✅ | `backend/app/services/pii.py` + `main.py` (reversible masking before LLM & logs, `httpx`/`httpcore` log redaction, no-promise output filter, `STOP` opt-out + post-STOP silence) |
+| **G1** Eval harness | ✅ | `backend/eval/run_eval.py` (300 sample conversations, `--dataset` / `--limit` / `--delay` / `--provider`, accuracy by action & language, pincode rejection rate, safety audit, ₹/rescued shipment) |
+| **G2** Brand config | ✅ | `backend/app/routers/brands.py` + `frontend/src/pages/BrandConfigPage.tsx` (auto-discovers brands from synced `ndr_events`; `tone`, `allowed_actions`, `allowed_languages`, and `custom_note` wired into agent & prompt) |
 | **Bonus** Pincode check & Hindi/Tamil script | ✅ | Live `GET /v1/pincodes/{pincode}` serviceability check + Devanagari & Tamil replies |
 
 ---
@@ -106,8 +106,8 @@ Open `http://localhost:5173`:
 ```bash
 cd backend
 pytest -v
-python eval/run_eval.py --provider rules   # full 300-case offline benchmark
-python eval/run_eval.py --limit 3 --delay 1  # live LLM smoke check
+python eval/run_eval.py --provider rules --dataset "<path/to/sample_conversations.jsonl>"
+python eval/run_eval.py --limit 3 --delay 6 --dataset "<path/to/sample_conversations.jsonl>"  # live LLM smoke check
 ```
 
 ---
@@ -118,10 +118,11 @@ python eval/run_eval.py --limit 3 --delay 1  # live LLM smoke check
 3. Deploy `backend/` with env vars:
    - `DATABASE_URL=postgresql+psycopg://...`
    - `ENABLE_EVAL_API=true`
-   - `ENABLE_POLLER=true` (optional; webhook + poller share `ndr_id` dedupe)
+   - `ENABLE_POLLER=false` *(keep `false` for grading/demos to preserve the 30 rpm TMS quota; flip to `true` in production for automated polling & timed reminders)*
    - `TMS_BASE_URL=https://d2fx6o52qv8n2b.cloudfront.net`
    - `TMS_API_KEY=<your-sandbox-key>`
-   - `GEMINI_API_KEY=<key>` or `OPENAI_API_KEY=<key>` (`LLM_PROVIDER=auto`)
+   - `LLM_PROVIDER=openai` (or `gemini` / `auto`)
+   - `OPENAI_API_KEY=<key>` · `OPENAI_BASE_URL=https://api.groq.com/openai/v1` · `OPENAI_MODEL=qwen/qwen3.8-27b` · `OPENAI_FALLBACK_MODEL=openai/gpt-oss-20b`
    - `CORS_ORIGINS=https://<your-frontend-domain>`
 4. Deploy `frontend/` (Vercel / Netlify) with `VITE_API_BASE_URL=https://<your-backend-domain>`.
 5. Verify `/health` and run a smoke test against `POST /api/eval/conversations` with a live sandbox AWB.
