@@ -111,6 +111,7 @@ export function OpsConsole() {
   const [showMasked, setShowMasked] = useState(false);
   const [replyText, setReplyText] = useState('');
   const [loading, setLoading] = useState(false);
+  const [syncing, setSyncing] = useState(false);
   const [copiedAwb, setCopiedAwb] = useState(false);
   const [banner, setBanner] = useState<{ kind: 'ok' | 'err'; text: string } | null>(null);
 
@@ -156,7 +157,9 @@ export function OpsConsole() {
   }, [selectedId]);
 
   async function handleSyncTms() {
-    setBanner(null);
+    if (syncing) return;
+    setSyncing(true);
+    setBanner({ kind: 'ok', text: 'Syncing open NDRs from TMS sandbox… this can take a few seconds.' });
     try {
       const res = await api.syncTms();
       setBanner({
@@ -165,7 +168,9 @@ export function OpsConsole() {
       });
       await refreshAll();
     } catch (e) {
-      setBanner({ kind: 'err', text: (e as Error).message });
+      setBanner({ kind: 'err', text: `TMS sync failed: ${(e as Error).message}` });
+    } finally {
+      setSyncing(false);
     }
   }
 
@@ -227,8 +232,8 @@ export function OpsConsole() {
           </div>
         </div>
         <div className="toolbar-group">
-          <button className="btn" onClick={() => void handleSyncTms()} disabled={loading}>
-            <RefreshCw size={14} className={loading ? 'spin' : ''} /> Sync TMS
+          <button className="btn" onClick={() => void handleSyncTms()} disabled={syncing}>
+            <RefreshCw size={14} className={syncing ? 'spin' : ''} /> {syncing ? 'Syncing…' : 'Sync TMS'}
           </button>
           <button className="btn btn-primary" onClick={() => void refreshAll(false)} disabled={loading}>
             <RefreshCw size={14} className={loading ? 'spin' : ''} /> Refresh
