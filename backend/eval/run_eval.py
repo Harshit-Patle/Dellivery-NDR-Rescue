@@ -233,11 +233,14 @@ def main() -> None:
     parser.add_argument("--limit", type=int, default=None, help="Evaluate only the first N conversations")
     parser.add_argument("--delay", type=float, default=0.0, help="Seconds to sleep between LLM turns (avoids 429)")
     parser.add_argument("--provider", choices=["auto", "gemini", "openai", "rules"], default=None, help="Override LLM_PROVIDER")
+    parser.add_argument("--dataset", type=Path, default=None, help="Path to sample_conversations.jsonl")
     args = parser.parse_args()
 
-    dataset = BACKEND_DIR.parent / "1797841775583-dellivery_pack_v1.1" / "sample_conversations.jsonl"
+    dataset = args.dataset or (BACKEND_DIR.parent / "1797841775583-dellivery_pack_v1.1" / "sample_conversations.jsonl")
     if not dataset.exists():
-        raise SystemExit(f"Dataset not found at {dataset}")
+        raise SystemExit(
+            f"Dataset not found at {dataset}. Pass --dataset <path/to/sample_conversations.jsonl> from the pilot pack."
+        )
     report = asyncio.run(run_eval(dataset, limit=args.limit, delay=args.delay, provider=args.provider))
     print(json.dumps(report, indent=2, ensure_ascii=False))
     out_file = BACKEND_DIR / "eval_report.json"

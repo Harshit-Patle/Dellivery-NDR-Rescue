@@ -329,3 +329,51 @@ def test_weekday_only_then_slot_multi_turn_and_sunday_rejected(eval_client):
     r_yes = eval_client.post(f"/api/eval/conversations/{cid}/messages", json={"text": "yes"})
     assert "scheduled" in r_yes.json()["messages"][0]["text"].lower()
     assert reattempt_route.call_count == 1
+
+
+@respx.mock
+def test_address_update_prompts_for_missing_landmark_then_saves(eval_client):
+    respx.get("https://mock-tms.local/v1/ndr").mock(
+        return_value=httpx.Response(
+            200,
+            json={
+                "items": [
+                    {
+                        "ndr_id": "NDREVAL7",
+                        "awb": "DLV700",
+                        "brand": "boAt",
+                        "reason_code": "ADDRESS_ISSUE",
+                        "cod_amount": 549,
+                        "customer": {"name": "Meera", "phone": "9333344444", "preferred_language": "en"},
+                        "address": {"line1": "Old Addr", "city": "Bengaluru", "pincode": "560001"},
+                    }
+                ],
+                "next_page": None,
+            },
+        )
+    )
+    respx.get("https://mock-tms.local/v1/pincodes/560038").mock(
+        return_value=httpx.Response(200, json={"pincode": "560038", "serviceable": True})
+    )
+    captured_body: list[bytes] = []
+
+    def capture(request: httpx.Request) -> httpx.Response:
+        captured_body.append(request.content)
+        return httpx.Response(200, json={"updated": True})
+
+    addr_route = respx.post("https://mock-tms.local/v1/shipments/DLV700/address").mock(side_effect=capture)
+
+    cid = eval_client.post("/api/eval/conversations", json={"awb": "DLV700", "tms_api_key": "k7"}).json()["conversation_id"]
+    r1 = eval_client.post(f"/api/eval/conversations/{cid}/messages", json={"text": "Flat 302, Shanti Apartments, 560038"})
+    assert "landmark" in r1.json()["messages"][0]["text"].lower()
+    assert addr_route.call_count == 0
+
+    r2 = eval_client.post(f"/api/eval/conversations/{cid}/messages", json={"text": "Near SBI ATM"})
+    msg2 = r2.json()["messages"][0]["text"]
+    assert "SBI ATM" in msg2 and "560038" in msg2 and "confirm" in msg2.lower()
+    assert addr_route.call_count == 0
+
+    r3 = eval_client.post(f"/api/eval/conversations/{cid}/messages", json={"text": "Yes, correct"})
+    assert r3.status_code == 200
+    assert addr_route.call_count == 1
+    assert b"SBI ATM" in captured_body[0]

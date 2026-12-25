@@ -581,19 +581,31 @@ async def process_customer_turn(
             guardrail_triggered="no_promise",
         )
 
-    # --- 7. Handle ongoing partial address update waiting for a valid pincode ---
+    # --- 7. Handle ongoing partial address update waiting for a valid pincode or landmark ---
     if pending and pending.get("action") == "address_update" and not pending.get("ready"):
         extracted = _extract_address_fields(text)
-        pin = extracted["pincode"] or (
-            str(llm_data["pincode"]).strip()
-            if llm_data.get("pincode") and re.fullmatch(r"[1-9]\d{5}", str(llm_data["pincode"]).strip())
-            else None
+        was_waiting_landmark = bool(pending.get("asked_landmark"))
+        pin = (
+            extracted["pincode"]
+            or (
+                str(llm_data["pincode"]).strip()
+                if llm_data.get("pincode") and re.fullmatch(r"[1-9]\d{5}", str(llm_data["pincode"]).strip())
+                else None
+            )
+            or pending.get("pincode")
         )
         bad_pin = extracted["invalid_pincode"]
-        if extracted["line1"]:
+        if extracted["line1"] and not was_waiting_landmark:
             pending["line1"] = extracted["line1"]
-        if extracted["landmark"]:
-            pending["landmark"] = extracted["landmark"]
+        lm_candidate = extracted["landmark"] or str(llm_data.get("landmark") or "").strip()
+        if was_waiting_landmark and not lm_candidate:
+            cleaned_lm = re.sub(r"(?i)^\s*(?:near|opp(?:osite)?|behind|next\s+to|landmark\s*:?|ke\s+paas)\s*", "", text.strip()).strip(" .,:;")
+            if re.fullmatch(r"(?i)(?:no|none|skip|n/?a|no\s+landmark|nahi(?:\s+hai)?|koi\s+nahi|नहीं|இல்லை)", text.strip(" .!")):
+                lm_candidate = "Not provided"
+            elif cleaned_lm and len(cleaned_lm) <= 80:
+                lm_candidate = cleaned_lm
+        if lm_candidate:
+            pending["landmark"] = lm_candidate
         return await _handle_address_validation(
             line1=pending.get("line1", ""),
             landmark=pending.get("landmark", ""),
@@ -604,7 +616,8 @@ async def process_customer_turn(
             ctx=ctx,
             llm_result=llm_result,
             masked_customer_text=masked_customer_text,
-            pincode_checker=pincode_checker,
+            pincode_checker=pincode_checker if not pending.get("pincode") else None,
+            asked_landmark=was_waiting_landmark,
         )
 
     # --- 8. Detect & validate action intent ---
@@ -797,6 +810,7 @@ async def _handle_address_validation(
     llm_result: LlmResult | None,
     masked_customer_text: str,
     pincode_checker: PincodeChecker | None,
+    asked_landmark: bool = False,
 ) -> AgentTurnOutput:
     timeline_notes: list[dict[str, Any]] = []
 
@@ -892,6 +906,33 @@ async def _handle_address_validation(
             lang,
             ctx,
             {"action": "address_update", "line1": "", "landmark": landmark, "pincode": pincode, "ready": False},
+            llm_result,
+            masked_customer_text,
+            timeline_notes=timeline_notes,
+        )
+
+    if not landmark and not asked_landmark:
+        reply = _t(
+            lang,
+            "Thanks! Could you also share a nearby landmark (e.g., bank, temple, or shop) so the courier can find it easily? Reply 'skip' if none.",
+            "Shukriya! Kripya paas ka koi landmark bhi batayein (jaise bank, mandir, ya shop) taaki courier easily pahunch sake. Agar koi nahi hai toh 'skip' likhein.",
+            "धन्यवाद! कृपया पास का कोई लैंडमार्क भी बताएं (जैसे बैंक, मंदिर या दुकान) ताकि कूरियर आसानी से पहुँच सके। नहीं है तो 'skip' लिखें।",
+            "நன்றி! கூரியர் எளிதாக கண்டுபிடிக்க அருகிலுள்ள அடையாளத்தை (எ.கா. வங்கி, கோவில், கடை) அனுப்பவும். இல்லையெனில் 'skip' என அனுப்பவும்.",
+        )
+        return _safe_return(
+            reply,
+            "COLLECTING",
+            "awaiting_reply",
+            lang,
+            ctx,
+            {
+                "action": "address_update",
+                "line1": line1,
+                "landmark": "",
+                "pincode": pincode,
+                "asked_landmark": True,
+                "ready": False,
+            },
             llm_result,
             masked_customer_text,
             timeline_notes=timeline_notes,
