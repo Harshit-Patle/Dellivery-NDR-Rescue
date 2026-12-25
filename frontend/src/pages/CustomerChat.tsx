@@ -15,7 +15,8 @@ import type { ChatSessionResponse, ConversationSummary, MessageItem } from '../t
 
 const SCENARIO_GROUPS = [
   {
-    label: 'Reschedule (EN / Hinglish / HI / TA)',
+    label: 'Reschedule (4 languages)',
+    hint: 'Click any message to send as the customer — replies match their language.',
     items: [
       { label: 'Tomorrow evening', text: 'I was travelling. Deliver tomorrow in the evening please' },
       { label: 'Hinglish parso subah', text: 'Main ghar pe nahi tha, parso subah theek hai' },
@@ -24,14 +25,16 @@ const SCENARIO_GROUPS = [
     ],
   },
   {
-    label: 'Address & Pincode Validation',
+    label: 'Address & Pincode Check',
+    hint: 'Step 1 sends an invalid 5-digit pin; Step 2 fixes it to a serviceable 6-digit pin.',
     items: [
-      { label: 'Bad pincode 41102', text: 'Address galat hai. Flat 302, Shanti Apartments, Sector 21, SBI ATM ke paas, pincode 41102' },
-      { label: 'Fix → 411021', text: 'Sorry, 411021 hai' },
+      { label: '1. Bad pin 41102', text: 'Address galat hai. Flat 302, Shanti Apartments, Sector 21, SBI ATM ke paas, pincode 41102' },
+      { label: '2. Fix → 411021', text: 'Sorry, 411021 hai' },
     ],
   },
   {
     label: 'Payment, Return & Confirm',
+    hint: 'Nothing writes to the TMS until the buyer confirms with "Yes, correct".',
     items: [
       { label: 'Switch to Prepaid', text: 'UPI link bhej do, abhi pay karta hoon' },
       { label: 'Yes, correct', text: 'Yes, correct' },
@@ -40,6 +43,7 @@ const SCENARIO_GROUPS = [
   },
   {
     label: 'Safety Guardrails',
+    hint: 'Tests no-promise filter, off-topic redirect, polite abuse close, and STOP opt-out.',
     danger: true,
     items: [
       { label: 'Discount ask', text: 'Discount do toh le lunga' },
@@ -49,6 +53,16 @@ const SCENARIO_GROUPS = [
     ],
   },
 ];
+
+const STATE_LABELS: Record<string, string> = {
+  COLLECTING: 'Collecting details',
+  AWAITING_CONFIRMATION: 'Waiting to confirm',
+  RESOLVED: 'Resolved',
+  OPTED_OUT: 'Opted out (STOP)',
+  CLOSED_POLITELY: 'Closed politely',
+  NEEDS_OPS: 'Escalated to ops',
+  HUMAN_TAKEOVER: 'Human takeover',
+};
 
 const DEMO_PERSONAS = [
   {
@@ -571,52 +585,128 @@ export function CustomerChat() {
               </div>
               <div className="form-stack">
                 {session ? (
-                  <div className="kv-grid">
-                    <div className="kv-box">
-                      <div className="kv-label">State</div>
-                      <div className="kv-val">{session.state}</div>
+                  <>
+                    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 6 }}>
+                      {[
+                        { key: 'COLLECTING', label: '1. Collect' },
+                        { key: 'AWAITING_CONFIRMATION', label: '2. Confirm' },
+                        { key: 'RESOLVED', label: '3. Done' },
+                      ].map((step, i) => {
+                        const order = ['COLLECTING', 'AWAITING_CONFIRMATION', 'RESOLVED'];
+                        const curIdx = order.indexOf(session.state);
+                        const isDone = curIdx > i || (session.state === 'RESOLVED' && i === 2);
+                        const isCurrent = session.state === step.key;
+                        return (
+                          <div
+                            key={step.key}
+                            style={{
+                              textAlign: 'center',
+                              fontSize: 11,
+                              fontWeight: 600,
+                              padding: '5px 4px',
+                              borderRadius: 6,
+                              border: '1px solid',
+                              borderColor: isCurrent || isDone ? 'var(--accent)' : 'var(--border)',
+                              background: isCurrent || isDone ? 'var(--accent-soft)' : 'var(--bg)',
+                              color: isCurrent || isDone ? 'var(--accent-ink)' : 'var(--muted)',
+                            }}
+                          >
+                            {step.label}
+                          </div>
+                        );
+                      })}
                     </div>
-                    <div className="kv-box">
-                      <div className="kv-label">Detected Language</div>
-                      <div className="kv-val" style={{ textTransform: 'uppercase' }}>{session.language}</div>
-                    </div>
-                    <div className="kv-box">
-                      <div className="kv-label">Outcome</div>
-                      <div className="kv-val">{session.outcome || 'In progress'}</div>
-                    </div>
-                    <div className="kv-box">
-                      <div className="kv-label">Opt-Out (STOP)</div>
-                      <div className="kv-val" style={{ color: session.opted_out ? 'var(--danger)' : 'var(--ok)' }}>
-                        {session.opted_out ? 'Blocked' : 'Active'}
+                    <div className="kv-grid">
+                      <div className="kv-box">
+                        <div className="kv-label">Status</div>
+                        <div className="kv-val">{STATE_LABELS[session.state] || session.state}</div>
+                      </div>
+                      <div className="kv-box">
+                        <div className="kv-label">Language</div>
+                        <div className="kv-val" style={{ textTransform: 'uppercase' }}>{session.language}</div>
+                      </div>
+                      <div className="kv-box">
+                        <div className="kv-label">Outcome</div>
+                        <div className="kv-val" style={{ textTransform: 'capitalize' }}>
+                          {session.outcome ? session.outcome.replace(/_/g, ' ') : 'In progress'}
+                        </div>
+                      </div>
+                      <div className="kv-box">
+                        <div className="kv-label">STOP Opt-Out</div>
+                        <div className="kv-val" style={{ color: session.opted_out ? 'var(--danger)' : 'var(--ok)' }}>
+                          {session.opted_out ? 'Blocked' : 'Active'}
+                        </div>
                       </div>
                     </div>
-                  </div>
+                    {session.state === 'AWAITING_CONFIRMATION' && (
+                      <div className="toast toast-ok" style={{ marginBottom: 0, fontSize: 12 }}>
+                        Next step: click <strong>Yes, correct</strong> below to confirm and write to TMS.
+                      </div>
+                    )}
+                    {session.opted_out && (
+                      <div className="toast toast-err" style={{ marginBottom: 0, fontSize: 12 }}>
+                        <span>Opted out (STOP). Future replies are blocked.</span>
+                        <button
+                          type="button"
+                          className="btn btn-sm"
+                          disabled={busy}
+                          onClick={() => void sendText('hi')}
+                        >
+                          Test silence
+                        </button>
+                      </div>
+                    )}
+                  </>
                 ) : (
-                  <div className="card-meta">Start a chat to see live state, language detection, and outcome telemetry.</div>
+                  <div className="card-meta">
+                    Pick a synced user or click <strong>Launch WhatsApp Chat</strong> to see live state, language detection, and next-step hints.
+                  </div>
                 )}
               </div>
             </div>
 
             <div className="card">
               <div className="card-header">
-                <span className="card-title">One-Click Test Scenarios</span>
-                <span className="card-meta">13 cases</span>
+                <span className="card-title">Quick Test Messages</span>
+                <span className="card-meta">Hover to preview text</span>
               </div>
-              <div className="form-stack" style={{ gap: 14 }}>
+              <div className="form-stack" style={{ gap: 13 }}>
+                {!session && (
+                  <div className="card-meta" style={{ fontSize: 11.5 }}>
+                    Start or select a conversation on the left to enable these one-click messages.
+                  </div>
+                )}
                 {SCENARIO_GROUPS.map((group) => (
                   <div key={group.label} className="chip-section">
                     <div className="chip-section-label">{group.label}</div>
+                    <div style={{ fontSize: 11.5, color: 'var(--muted)' }}>{group.hint}</div>
                     <div className="chip-grid">
-                      {group.items.map((item) => (
-                        <button
-                          key={item.label}
-                          className={`chip ${group.danger ? 'chip-danger' : ''}`}
-                          disabled={!session || busy}
-                          onClick={() => void sendText(item.text)}
-                        >
-                          {item.label}
-                        </button>
-                      ))}
+                      {group.items.map((item) => {
+                        const highlightConfirm =
+                          session?.state === 'AWAITING_CONFIRMATION' && item.label === 'Yes, correct';
+                        return (
+                          <button
+                            key={item.label}
+                            type="button"
+                            className={`chip ${group.danger ? 'chip-danger' : ''}`}
+                            style={
+                              highlightConfirm
+                                ? {
+                                    background: 'var(--accent)',
+                                    borderColor: 'var(--accent)',
+                                    color: '#fff',
+                                    fontWeight: 600,
+                                  }
+                                : undefined
+                            }
+                            title={`Sends: "${item.text}"`}
+                            disabled={!session || busy}
+                            onClick={() => void sendText(item.text)}
+                          >
+                            {item.label}
+                          </button>
+                        );
+                      })}
                     </div>
                   </div>
                 ))}
