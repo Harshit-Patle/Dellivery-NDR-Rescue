@@ -24,7 +24,7 @@ export default function App() {
 
         <div className="sidebar-section">
           <div className="sidebar-label">Workspace</div>
-          <nav className="side-nav">
+          <nav className="side-nav" aria-label="Primary navigation">
             <button
               className={`side-link ${tab === 'ops' ? 'active' : ''}`}
               onClick={() => setTab('ops')}
@@ -75,7 +75,7 @@ export default function App() {
         </div>
       </aside>
 
-      <div className="main-area">
+      <main className="main-area">
         <div className="mobile-bar">
           <div style={{ display: 'flex', alignItems: 'center', gap: 8, fontWeight: 700 }}>
             <div className="logo-mark" style={{ width: 28, height: 28 }}>
@@ -99,7 +99,7 @@ export default function App() {
         {tab === 'ops' && <OpsConsole />}
         {tab === 'chat' && <CustomerChat />}
         {tab === 'brands' && <BrandConfigPage />}
-      </div>
+      </main>
     </div>
   );
 }

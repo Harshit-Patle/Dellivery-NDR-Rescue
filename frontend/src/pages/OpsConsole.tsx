@@ -351,6 +351,7 @@ export function OpsConsole() {
               <Search size={14} className="search-icon" />
               <input
                 className="input"
+                aria-label="Search AWB, NDR ID, or brand"
                 placeholder="Search AWB, NDR ID, brand..."
                 value={filters.q}
                 onChange={(e) => setFilters((f) => ({ ...f, q: e.target.value }))}
@@ -359,6 +360,7 @@ export function OpsConsole() {
             </div>
             <select
               className="select"
+              aria-label="Filter by status"
               value={filters.status}
               onChange={(e) => setFilters((f) => ({ ...f, status: e.target.value }))}
             >
@@ -373,6 +375,7 @@ export function OpsConsole() {
             </select>
             <select
               className="select"
+              aria-label="Filter by failure reason"
               value={filters.reason_code}
               onChange={(e) => setFilters((f) => ({ ...f, reason_code: e.target.value }))}
             >
@@ -385,6 +388,7 @@ export function OpsConsole() {
             </select>
             <select
               className="select"
+              aria-label="Filter by language"
               value={filters.language}
               onChange={(e) => setFilters((f) => ({ ...f, language: e.target.value }))}
             >
@@ -465,6 +469,7 @@ export function OpsConsole() {
                         style={{ height: 24, padding: '0 7px' }}
                         onClick={() => handleCopyAwb(detail.conversation.awb)}
                         title="Copy AWB"
+                        aria-label={`Copy AWB ${detail.conversation.awb}`}
                       >
                         {copiedAwb ? <Check size={12} color="#16a34a" /> : <Copy size={12} />}
                       </button>

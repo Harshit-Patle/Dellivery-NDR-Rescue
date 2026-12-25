@@ -150,7 +150,7 @@ export function CustomerChat() {
               <AlertCircle size={15} />
               <span>{error}</span>
             </div>
-            <button className="toast-close" onClick={() => setError(null)}><X size={14} /></button>
+            <button className="toast-close" onClick={() => setError(null)} aria-label="Dismiss error"><X size={14} /></button>
           </div>
         )}
 
@@ -311,6 +311,7 @@ export function CustomerChat() {
             <div className="reply-bar" style={{ alignItems: 'center' }}>
               <input
                 className="input"
+                aria-label="Customer message"
                 style={{ flex: 1, background: '#fff', borderRadius: 999, paddingLeft: 14 }}
                 placeholder={session?.opted_out ? 'Opted out (STOP)' : 'Type a customer message…'}
                 disabled={!session || busy}

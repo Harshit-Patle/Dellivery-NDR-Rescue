@@ -101,7 +101,7 @@ export function BrandConfigPage() {
               <AlertCircle size={15} />
               <span>{err}</span>
             </div>
-            <button className="toast-close" onClick={() => setErr(null)}><X size={14} /></button>
+            <button className="toast-close" onClick={() => setErr(null)} aria-label="Dismiss error"><X size={14} /></button>
           </div>
         )}
         {savedMsg && (
@@ -110,7 +110,7 @@ export function BrandConfigPage() {
               <CheckCircle2 size={15} />
               <span>{savedMsg}</span>
             </div>
-            <button className="toast-close" onClick={() => setSavedMsg(null)}><X size={14} /></button>
+            <button className="toast-close" onClick={() => setSavedMsg(null)} aria-label="Dismiss notification"><X size={14} /></button>
           </div>
         )}
 
