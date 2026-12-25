@@ -261,7 +261,10 @@ export function OpsConsole() {
 
         {/* KPI Grid */}
         <div className="kpi-grid">
-          <div className="kpi-card">
+          <div
+            className="kpi-card"
+            title="Number of failed COD NDRs where the agent sent an opener ÷ total ingested NDRs. Manual baseline was ~35%."
+          >
             <div className="kpi-top">
               <span className="kpi-label">Contacted / NDRs</span>
               <span className="kpi-icon"><Users size={13} /></span>
@@ -272,19 +275,29 @@ export function OpsConsole() {
                 {metrics ? ` / ${metrics.total_ndrs}` : ''}
               </span>
             </div>
-            <div className="kpi-sub">{metrics ? `${metrics.contact_rate_pct}% reach rate` : 'Loading'}</div>
+            <div className="kpi-sub">
+              {metrics ? `${metrics.contact_rate_pct}% reached · baseline 35%` : 'Loading'}
+            </div>
           </div>
 
-          <div className="kpi-card">
+          <div
+            className="kpi-card"
+            title="Total conversations completed with a confirmed TMS write-back (rescued orders + confirmed RTOs)."
+          >
             <div className="kpi-top">
               <span className="kpi-label">Resolved</span>
               <span className="kpi-icon"><CheckCircle2 size={13} /></span>
             </div>
             <div className="kpi-value">{metrics?.resolved ?? '—'}</div>
-            <div className="kpi-sub">{metrics ? `${metrics.rto_confirmed} confirmed RTO` : ''}</div>
+            <div className="kpi-sub">
+              {metrics ? `${metrics.rescued} rescued · ${metrics.rto_confirmed} RTO` : ''}
+            </div>
           </div>
 
-          <div className="kpi-card">
+          <div
+            className="kpi-card"
+            title="Rescued shipments (re-attempt, address update, or prepaid) ÷ total contacted conversations. Pilot target: >70%."
+          >
             <div className="kpi-top">
               <span className="kpi-label">Rescued Rate</span>
               <span className="kpi-icon kpi-icon-accent"><TrendingUp size={13} /></span>
@@ -293,12 +306,17 @@ export function OpsConsole() {
             <div className="mini-progress">
               <div className="mini-progress-fill" style={{ width: `${Math.min(100, metrics?.rescued_pct ?? 0)}%` }} />
             </div>
-            <div className="kpi-sub">{metrics ? `${metrics.rescued} orders saved · target >70%` : ''}</div>
+            <div className="kpi-sub">
+              {metrics ? `${metrics.rescued} saved of ${metrics.contacted} · target >70%` : ''}
+            </div>
           </div>
 
-          <div className="kpi-card">
+          <div
+            className="kpi-card"
+            title="Median minutes from first NDR outreach until confirmed resolution in the TMS. Pilot target: under 2 hours (120m)."
+          >
             <div className="kpi-top">
-              <span className="kpi-label">Median TTR</span>
+              <span className="kpi-label">Median Resolve Time</span>
               <span className="kpi-icon"><Clock size={13} /></span>
             </div>
             <div className="kpi-value">
@@ -306,10 +324,13 @@ export function OpsConsole() {
                 ? `${metrics.median_time_to_resolve_minutes}m`
                 : '—'}
             </div>
-            <div className="kpi-sub">Target: under 120m</div>
+            <div className="kpi-sub">Outreach → TMS · target &lt;120m</div>
           </div>
 
-          <div className="kpi-card">
+          <div
+            className="kpi-card"
+            title="Total LLM spend across ALL conversations (including non-rescued) ÷ rescued shipments. Finance cap: ₹10.00/rescue."
+          >
             <div className="kpi-top">
               <span className="kpi-label">Cost / Rescued</span>
               <span className="kpi-icon"><IndianRupee size={13} /></span>
@@ -325,10 +346,17 @@ export function OpsConsole() {
                 style={{ width: `${Math.max(metrics?.cost_per_rescued_inr ? 4 : 0, costPct)}%` }}
               />
             </div>
-            <div className="kpi-sub">Budget cap: ₹10.00</div>
+            <div className="kpi-sub">
+              {metrics
+                ? `Total: ₹${metrics.total_llm_cost_inr.toFixed(2)} ÷ ${metrics.rescued} · Cap ₹10`
+                : 'Total ÷ rescued · Cap ₹10'}
+            </div>
           </div>
 
-          <div className="kpi-card">
+          <div
+            className="kpi-card"
+            title="Customers opted out via STOP (blocked from future messages) and duplicate TMS writes prevented by Idempotency-Key."
+          >
             <div className="kpi-top">
               <span className="kpi-label">Safety &amp; Dedupe</span>
               <span className="kpi-icon"><ShieldCheck size={13} /></span>
