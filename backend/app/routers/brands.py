@@ -5,7 +5,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.db import get_db
-from app.models import BrandConfig
+from app.models import BrandConfig, NdrEvent
 from app.schemas import BrandConfigDTO
 
 router = APIRouter(prefix="/api/brands", tags=["brands"])
@@ -17,14 +17,22 @@ DEFAULT_BRANDS = [
     ("Mamaearth", "warm_concise", ["reattempt", "address_update", "prepaid", "rto"], ["en", "hinglish", "hi", "ta"]),
     ("Plum", "warm_concise", ["reattempt", "address_update", "prepaid", "rto"], ["en", "hinglish", "hi", "ta"]),
     ("Snitch", "friendly_casual", ["reattempt", "address_update", "prepaid", "rto"], ["en", "hinglish", "hi", "ta"]),
+    ("The Souled Store", "friendly_casual", ["reattempt", "address_update", "prepaid", "rto"], ["en", "hinglish", "hi", "ta"]),
+    ("Bombay Shaving Co", "warm_concise", ["reattempt", "address_update", "prepaid", "rto"], ["en", "hinglish", "hi", "ta"]),
+    ("Lenskart Lite", "empathetic_formal", ["reattempt", "address_update", "prepaid", "rto"], ["en", "hinglish", "hi", "ta"]),
+    ("Sugar Cosmetics", "warm_concise", ["reattempt", "address_update", "prepaid", "rto"], ["en", "hinglish", "hi", "ta"]),
 ]
 
 
 @router.get("", response_model=list[BrandConfigDTO])
 def list_brands(db: Session = Depends(get_db)) -> list[BrandConfigDTO]:
-    rows = db.execute(select(BrandConfig).order_by(BrandConfig.brand_name)).scalars().all()
-    if not rows:
-        for name, tone, actions, langs in DEFAULT_BRANDS:
+    existing_rows = db.execute(select(BrandConfig)).scalars().all()
+    existing_names = {r.brand_name for r in existing_rows}
+    changed = False
+
+    # Ensure all 10 pilot brands exist
+    for name, tone, actions, langs in DEFAULT_BRANDS:
+        if name not in existing_names:
             db.add(
                 BrandConfig(
                     brand_name=name,
@@ -33,8 +41,30 @@ def list_brands(db: Session = Depends(get_db)) -> list[BrandConfigDTO]:
                     allowed_languages=langs,
                 )
             )
+            existing_names.add(name)
+            changed = True
+
+    # Auto-discover any extra brand seen in synced NDR events
+    ndr_brands = db.execute(
+        select(NdrEvent.brand).where(NdrEvent.brand.is_not(None), NdrEvent.brand != "").distinct()
+    ).scalars().all()
+    for bname in ndr_brands:
+        clean = bname.strip()
+        if clean and clean not in existing_names:
+            db.add(
+                BrandConfig(
+                    brand_name=clean,
+                    tone="warm_concise",
+                    allowed_actions=["reattempt", "address_update", "prepaid", "rto"],
+                    allowed_languages=["en", "hinglish", "hi", "ta"],
+                )
+            )
+            existing_names.add(clean)
+            changed = True
+
+    if changed:
         db.commit()
-        rows = db.execute(select(BrandConfig).order_by(BrandConfig.brand_name)).scalars().all()
+    rows = db.execute(select(BrandConfig).order_by(BrandConfig.brand_name)).scalars().all()
     return [
         BrandConfigDTO(
             brand_name=r.brand_name,
