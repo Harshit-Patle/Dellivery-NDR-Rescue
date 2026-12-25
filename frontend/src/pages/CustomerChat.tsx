@@ -328,17 +328,19 @@ export function CustomerChat() {
         <div className="demo-layout">
           {/* Launcher */}
           <div className="card">
-            <div className="card-header">
+            <div className="card-header" style={{ padding: '9px 14px' }}>
               <span className="card-title">Scenario Setup</span>
+              <span className="card-meta" style={{ fontSize: 11 }}>PII masked in LLM</span>
             </div>
-            <div className="form-stack">
-              <div className="field">
-                <label htmlFor="existing-conv-select">
-                  Open Any Synced User ({existingConvs.length})
+            <div className="form-stack" style={{ padding: '10px 14px', gap: 9 }}>
+              <div className="field" style={{ gap: 3 }}>
+                <label htmlFor="existing-conv-select" style={{ fontSize: 11.5 }}>
+                  Open Synced User ({existingConvs.length})
                 </label>
                 <select
                   id="existing-conv-select"
                   className="select"
+                  style={{ height: 32, fontSize: 12.5 }}
                   value={loadedConvId}
                   onChange={(e) => void loadExistingConversation(e.target.value)}
                   disabled={busy || existingConvs.length === 0}
@@ -355,25 +357,26 @@ export function CustomerChat() {
                   ))}
                 </select>
               </div>
-              <div style={{ borderTop: '1px solid var(--border)', margin: '2px 0' }} />
-              <div className="field">
-                <label>Quick Customer Personas</label>
-                <div className="chip-grid" style={{ marginTop: 2 }}>
+              <div className="field" style={{ gap: 3 }}>
+                <label style={{ fontSize: 11.5 }}>Quick Personas</label>
+                <div className="chip-grid" style={{ gap: 5, marginTop: 0 }}>
                   {DEMO_PERSONAS.map((p) => (
                     <button
                       key={p.id}
                       type="button"
                       className="chip"
-                      style={
-                        selectedPersona === p.id
+                      style={{
+                        padding: '3px 9px',
+                        fontSize: 11.5,
+                        ...(selectedPersona === p.id
                           ? {
                               background: 'var(--accent-soft)',
                               borderColor: 'var(--accent)',
                               color: 'var(--accent-ink)',
                               fontWeight: 600,
                             }
-                          : undefined
-                      }
+                          : {}),
+                      }}
                       onClick={() => applyPersona(p)}
                     >
                       {`${maskNameDisplay(p.customer_name.split(' ')[0])} · ${p.tag}`}
@@ -381,10 +384,13 @@ export function CustomerChat() {
                   ))}
                 </div>
               </div>
-              <div className="field">
-                <label>Failure Reason</label>
+              <div style={{ borderTop: '1px solid var(--border)' }} />
+              <div className="field" style={{ gap: 3 }}>
+                <label htmlFor="reason-select" style={{ fontSize: 11.5 }}>Failure Reason</label>
                 <select
+                  id="reason-select"
                   className="select"
+                  style={{ height: 32, fontSize: 12.5 }}
                   value={form.reason_code}
                   onChange={(e) => setForm((f) => ({ ...f, reason_code: e.target.value }))}
                 >
@@ -395,68 +401,88 @@ export function CustomerChat() {
                   <option value="CUSTOMER_REFUSED">Customer Refused</option>
                 </select>
               </div>
-              <div className="field">
-                <label>Preferred Language</label>
-                <select
-                  className="select"
-                  value={form.language}
-                  onChange={(e) => setForm((f) => ({ ...f, language: e.target.value }))}
-                >
-                  <option value="en">English (en)</option>
-                  <option value="hinglish">Hinglish (Roman)</option>
-                  <option value="hi">Hindi (हिंदी Devanagari)</option>
-                  <option value="ta">Tamil (தமிழ் script)</option>
-                  <option value="auto">Null — Auto-detect on reply</option>
-                </select>
-              </div>
-              <div className="field">
-                <label>Brand</label>
-                <input
-                  className="input"
-                  value={form.brand}
-                  onChange={(e) => setForm((f) => ({ ...f, brand: e.target.value }))}
-                />
-              </div>
-              <div className="field">
-                <label>Customer Name (masked from LLM)</label>
-                <input
-                  className="input"
-                  value={loadedConvId ? maskNameDisplay(form.customer_name) : form.customer_name}
-                  readOnly={Boolean(loadedConvId)}
-                  onChange={(e) => {
-                    setSelectedPersona('');
-                    setForm((f) => ({ ...f, customer_name: e.target.value }));
-                  }}
-                />
-              </div>
-              <div className="field">
-                <label>Customer Phone (masked from LLM)</label>
-                <input
-                  className="input"
-                  value={
-                    loadedConvId
-                      ? form.customer_phone.includes('*')
-                        ? form.customer_phone
-                        : maskPhoneDisplay(form.customer_phone)
-                      : form.customer_phone
-                  }
-                  readOnly={Boolean(loadedConvId)}
-                  onChange={(e) => setForm((f) => ({ ...f, customer_phone: e.target.value }))}
-                />
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
+                <div className="field" style={{ gap: 3 }}>
+                  <label htmlFor="lang-select" style={{ fontSize: 11.5 }}>Language</label>
+                  <select
+                    id="lang-select"
+                    className="select"
+                    style={{ height: 32, fontSize: 12.5 }}
+                    value={form.language}
+                    onChange={(e) => setForm((f) => ({ ...f, language: e.target.value }))}
+                  >
+                    <option value="en">English</option>
+                    <option value="hinglish">Hinglish</option>
+                    <option value="hi">Hindi (हिंदी)</option>
+                    <option value="ta">Tamil (தமிழ்)</option>
+                    <option value="auto">Auto-detect</option>
+                  </select>
+                </div>
+                <div className="field" style={{ gap: 3 }}>
+                  <label htmlFor="brand-input" style={{ fontSize: 11.5 }}>Brand</label>
+                  <input
+                    id="brand-input"
+                    className="input"
+                    style={{ height: 32, fontSize: 12.5 }}
+                    value={form.brand}
+                    onChange={(e) => setForm((f) => ({ ...f, brand: e.target.value }))}
+                  />
+                </div>
               </div>
               <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
-                <div className="field">
-                  <label>City</label>
+                <div className="field" style={{ gap: 3 }}>
+                  <label htmlFor="cust-name" style={{ fontSize: 11.5 }} title="Masked from third-party LLM prompts & logs">
+                    Name
+                  </label>
                   <input
+                    id="cust-name"
                     className="input"
+                    style={{ height: 32, fontSize: 12.5 }}
+                    value={loadedConvId ? maskNameDisplay(form.customer_name) : form.customer_name}
+                    readOnly={Boolean(loadedConvId)}
+                    onChange={(e) => {
+                      setSelectedPersona('');
+                      setForm((f) => ({ ...f, customer_name: e.target.value }));
+                    }}
+                  />
+                </div>
+                <div className="field" style={{ gap: 3 }}>
+                  <label htmlFor="cust-phone" style={{ fontSize: 11.5 }} title="Masked from third-party LLM prompts & logs">
+                    Phone
+                  </label>
+                  <input
+                    id="cust-phone"
+                    className="input"
+                    style={{ height: 32, fontSize: 12.5 }}
+                    value={
+                      loadedConvId
+                        ? form.customer_phone.includes('*')
+                          ? form.customer_phone
+                          : maskPhoneDisplay(form.customer_phone)
+                        : form.customer_phone
+                    }
+                    readOnly={Boolean(loadedConvId)}
+                    onChange={(e) => setForm((f) => ({ ...f, customer_phone: e.target.value }))}
+                  />
+                </div>
+              </div>
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
+                <div className="field" style={{ gap: 3 }}>
+                  <label htmlFor="city-input" style={{ fontSize: 11.5 }}>City</label>
+                  <input
+                    id="city-input"
+                    className="input"
+                    style={{ height: 32, fontSize: 12.5 }}
                     value={form.city}
                     onChange={(e) => setForm((f) => ({ ...f, city: e.target.value }))}
                   />
                 </div>
-                <div className="field">
-                  <label>COD Amount (₹)</label>
+                <div className="field" style={{ gap: 3 }}>
+                  <label htmlFor="cod-input" style={{ fontSize: 11.5 }}>COD (₹)</label>
                   <input
+                    id="cod-input"
                     className="input tnum"
+                    style={{ height: 32, fontSize: 12.5 }}
                     type="number"
                     value={form.cod_amount}
                     onChange={(e) => setForm((f) => ({ ...f, cod_amount: Number(e.target.value) || 0 }))}
