@@ -53,7 +53,7 @@ const SCENARIO_GROUPS = [
 const DEMO_PERSONAS = [
   {
     id: 'aarav',
-    label: 'Aarav · EN',
+    tag: 'EN',
     customer_name: 'Aarav Mehta',
     customer_phone: '9876543210',
     brand: 'boAt',
@@ -65,7 +65,7 @@ const DEMO_PERSONAS = [
   },
   {
     id: 'priya',
-    label: 'Priya · Hinglish',
+    tag: 'Hinglish',
     customer_name: 'Priya Sharma',
     customer_phone: '9820112233',
     brand: 'Plum',
@@ -77,7 +77,7 @@ const DEMO_PERSONAS = [
   },
   {
     id: 'rohan',
-    label: 'Rohan · हिंदी',
+    tag: 'हिंदी',
     customer_name: 'Rohan Verma',
     customer_phone: '9711445566',
     brand: 'Wakefit',
@@ -89,7 +89,7 @@ const DEMO_PERSONAS = [
   },
   {
     id: 'karthik',
-    label: 'Karthik · தமிழ்',
+    tag: 'தமிழ்',
     customer_name: 'Karthik Iyer',
     customer_phone: '9444009988',
     brand: 'Snitch',
@@ -101,7 +101,7 @@ const DEMO_PERSONAS = [
   },
   {
     id: 'neha',
-    label: 'Neha · Refused',
+    tag: 'Refused',
     customer_name: 'Neha Patel',
     customer_phone: '9898776655',
     brand: 'Bewakoof',
@@ -112,6 +112,21 @@ const DEMO_PERSONAS = [
     reason_code: 'CUSTOMER_REFUSED',
   },
 ];
+
+function maskNameDisplay(name: string) {
+  return name
+    .trim()
+    .split(/\s+/)
+    .filter(Boolean)
+    .map((p) => p[0] + '*'.repeat(Math.max(1, p.length - 1)))
+    .join(' ');
+}
+
+function maskPhoneDisplay(phone: string) {
+  const digits = (phone || '').replace(/\D/g, '');
+  if (digits.length < 4) return '****';
+  return '*'.repeat(digits.length - 4) + digits.slice(-4);
+}
 
 function formatTime(iso: string) {
   try {
@@ -137,6 +152,19 @@ export function CustomerChat() {
 
   function applyPersona(p: (typeof DEMO_PERSONAS)[number]) {
     setSelectedPersona(p.id);
+    const maskedName = maskNameDisplay(p.customer_name);
+    const phoneLast4 = p.customer_phone.replace(/\D/g, '').slice(-4);
+    const match = existingConvs.find(
+      (c) =>
+        c.brand.toLowerCase() === p.brand.toLowerCase() &&
+        c.customer_name_masked === maskedName &&
+        c.customer_phone_masked.endsWith(phoneLast4)
+    );
+    if (match) {
+      void loadExistingConversation(match.id, p.id);
+      return;
+    }
+    setLoadedConvId('');
     setForm((prev) => ({
       ...prev,
       reason_code: p.reason_code,
@@ -168,15 +196,29 @@ export function CustomerChat() {
       });
   }, []);
 
-  async function loadExistingConversation(convId: string) {
+  async function loadExistingConversation(convId: string, keepPersonaId = '') {
     setLoadedConvId(convId);
     if (!convId) return;
+    setSelectedPersona(keepPersonaId);
     setBusy(true);
     setError(null);
     try {
       const s = await api.getChatSession(convId);
       setSession(s);
       setMessages(s.messages);
+      const summary = existingConvs.find((c) => c.id === convId);
+      if (summary) {
+        setForm((prev) => ({
+          ...prev,
+          reason_code: summary.reason_code,
+          language: summary.language,
+          brand: summary.brand,
+          customer_name: summary.customer_name_masked,
+          customer_phone: summary.customer_phone_masked,
+          city: summary.city,
+          cod_amount: summary.cod_amount,
+        }));
+      }
     } catch (e) {
       setError((e as Error).message);
     } finally {
@@ -198,7 +240,7 @@ export function CustomerChat() {
       });
       setSession(s);
       setMessages(s.messages);
-      setLoadedConvId('');
+      setLoadedConvId(s.conversation_id);
       api
         .listConversations({ limit: '500' })
         .then(setExistingConvs)
@@ -231,6 +273,10 @@ export function CustomerChat() {
       if (res.messages.length > 0) {
         setMessages((prev) => [...prev, ...res.messages]);
       }
+      api
+        .listConversations({ limit: '500' })
+        .then(setExistingConvs)
+        .catch(() => {});
     } catch (e) {
       setError((e as Error).message);
     } finally {
@@ -316,7 +362,7 @@ export function CustomerChat() {
                       }
                       onClick={() => applyPersona(p)}
                     >
-                      {p.label}
+                      {`${maskNameDisplay(p.customer_name.split(' ')[0])} · ${p.tag}`}
                     </button>
                   ))}
                 </div>
@@ -361,7 +407,8 @@ export function CustomerChat() {
                 <label>Customer Name (masked from LLM)</label>
                 <input
                   className="input"
-                  value={form.customer_name}
+                  value={loadedConvId ? maskNameDisplay(form.customer_name) : form.customer_name}
+                  readOnly={Boolean(loadedConvId)}
                   onChange={(e) => {
                     setSelectedPersona('');
                     setForm((f) => ({ ...f, customer_name: e.target.value }));
@@ -372,7 +419,14 @@ export function CustomerChat() {
                 <label>Customer Phone (masked from LLM)</label>
                 <input
                   className="input"
-                  value={form.customer_phone}
+                  value={
+                    loadedConvId
+                      ? form.customer_phone.includes('*')
+                        ? form.customer_phone
+                        : maskPhoneDisplay(form.customer_phone)
+                      : form.customer_phone
+                  }
+                  readOnly={Boolean(loadedConvId)}
                   onChange={(e) => setForm((f) => ({ ...f, customer_phone: e.target.value }))}
                 />
               </div>
@@ -403,8 +457,21 @@ export function CustomerChat() {
                 />
                 Sync with live TMS sandbox
               </label>
-              <button className="btn btn-primary" style={{ height: 38 }} onClick={() => void startSession()} disabled={busy}>
-                <MessageCircle size={15} /> {session ? 'Restart Chat' : 'Launch WhatsApp Chat'}
+              <button
+                className="btn btn-primary"
+                style={{ height: 38 }}
+                onClick={() => void (loadedConvId ? loadExistingConversation(loadedConvId) : startSession())}
+                disabled={busy}
+              >
+                {loadedConvId ? (
+                  <>
+                    <RotateCcw size={15} /> Refresh Synced Chat
+                  </>
+                ) : (
+                  <>
+                    <MessageCircle size={15} /> {session ? 'Launch New Chat' : 'Launch WhatsApp Chat'}
+                  </>
+                )}
               </button>
             </div>
           </div>
@@ -428,8 +495,11 @@ export function CustomerChat() {
                 </div>
               </div>
               {session && (
-                <button className="wa-reset-btn" onClick={() => void startSession()}>
-                  <RotateCcw size={11} /> Reset
+                <button
+                  className="wa-reset-btn"
+                  onClick={() => void (loadedConvId ? loadExistingConversation(loadedConvId) : startSession())}
+                >
+                  <RotateCcw size={11} /> {loadedConvId ? 'Sync' : 'Reset'}
                 </button>
               )}
             </div>
