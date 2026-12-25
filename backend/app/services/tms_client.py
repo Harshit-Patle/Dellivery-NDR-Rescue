@@ -247,10 +247,11 @@ class TmsClient:
         api_key: str,
         status: str = "open",
         per_page: int = 50,
+        start_page: int = 1,
         max_pages: int = 100,
     ) -> list[dict[str, Any]]:
         results: list[dict[str, Any]] = []
-        page: int | None = 1
+        page: int | None = max(1, start_page)
         pages_fetched = 0
         while page is not None and pages_fetched < max_pages:
             resp = await self.list_ndr_page(api_key=api_key, status=status, page=page, per_page=per_page)

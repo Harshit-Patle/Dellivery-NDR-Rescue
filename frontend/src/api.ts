@@ -41,7 +41,11 @@ export const api = {
       body: JSON.stringify({ text }),
     }),
   remind: (id: string) => request<{ action: string }>(`/api/ops/conversations/${id}/remind`, { method: 'POST' }),
-  syncTms: () => request<{ fetched: number; created: number; started: number }>('/api/ops/sync-tms', { method: 'POST' }),
+  syncTms: () =>
+    request<{ fetched: number; created: number; started: number; start_page?: number; end_page?: number; has_more?: boolean }>(
+      '/api/ops/sync-tms',
+      { method: 'POST' }
+    ),
   createChatSession: (payload: Record<string, unknown>) =>
     request<ChatSessionResponse>('/api/chat/sessions', {
       method: 'POST',

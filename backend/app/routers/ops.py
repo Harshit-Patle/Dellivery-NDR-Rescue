@@ -100,7 +100,7 @@ def list_conversations(
     brand: str | None = Query(default=None),
     language: str | None = Query(default=None),
     q: str | None = Query(default=None),
-    limit: int = Query(default=100, ge=1, le=500),
+    limit: int = Query(default=200, ge=1, le=2000),
     db: Session = Depends(get_db),
 ) -> list[ConversationSummaryDTO]:
     stmt = (
@@ -348,9 +348,35 @@ def trigger_reminder(conversation_id: str, db: Session = Depends(get_db)) -> dic
 
 
 @router.post("/sync-tms")
-async def trigger_tms_sync(request: Request) -> dict:
+async def trigger_tms_sync(
+    request: Request,
+    start_page: int | None = Query(default=None, ge=1),
+    max_pages: int = Query(default=3, ge=1, le=10),
+    db: Session = Depends(get_db),
+) -> dict:
     settings = get_settings()
-    stats = await sync_open_ndrs_once(settings, request.app.state.tms_client, max_pages=3)
+    if start_page is None:
+        # Advance automatically past already-synced poller pages so each click fetches new NDRs.
+        poller_count = db.execute(
+            select(func.count(NdrEvent.id)).where(NdrEvent.source == "poller")
+        ).scalar() or 0
+        resolved_start = (poller_count // 50) + 1
+    else:
+        resolved_start = start_page
+    stats = await sync_open_ndrs_once(
+        settings,
+        request.app.state.tms_client,
+        start_page=resolved_start,
+        max_pages=max_pages,
+    )
+    # If we hit the end of the feed and got 0 rows, wrap back to page 1 to pick up any fresh top-of-feed NDRs.
+    if stats["fetched"] == 0 and resolved_start > 1 and start_page is None:
+        stats = await sync_open_ndrs_once(
+            settings,
+            request.app.state.tms_client,
+            start_page=1,
+            max_pages=max_pages,
+        )
     return stats
 
 

@@ -162,9 +162,14 @@ export function OpsConsole() {
     setBanner({ kind: 'ok', text: 'Syncing open NDRs from TMS sandbox… this can take a few seconds.' });
     try {
       const res = await api.syncTms();
+      const pageLabel =
+        res.start_page && res.end_page
+          ? ` (pages ${res.start_page}${res.end_page > res.start_page ? `–${res.end_page}` : ''})`
+          : '';
+      const moreHint = res.has_more ? ' Click Sync TMS again to fetch more.' : '';
       setBanner({
         kind: 'ok',
-        text: `TMS sync complete: fetched ${res.fetched}, created ${res.created}, started ${res.started}.`,
+        text: `TMS sync complete${pageLabel}: fetched ${res.fetched}, added ${res.created} new NDRs.${moreHint}`,
       });
       await refreshAll();
     } catch (e) {
