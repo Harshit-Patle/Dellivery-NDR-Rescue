@@ -238,7 +238,7 @@ export function CustomerChat() {
                   checked={form.create_in_tms}
                   onChange={(e) => setForm((f) => ({ ...f, create_in_tms: e.target.checked }))}
                 />
-                Create real NDR in live TMS sandbox
+                Sync with live TMS sandbox
               </label>
               <button className="btn btn-primary" style={{ height: 38 }} onClick={() => void startSession()} disabled={busy}>
                 <MessageCircle size={15} /> {session ? 'Restart Chat' : 'Launch WhatsApp Chat'}
