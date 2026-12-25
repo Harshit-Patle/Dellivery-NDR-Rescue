@@ -1,0 +1,12 @@
+{
+  "rewrites": [
+    {
+      "source": "/api/:path*",
+      "destination": "https://dellivery-ndr-backend-rryr.onrender.com/api/:path*"
+    },
+    {
+      "source": "/health",
+      "destination": "https://dellivery-ndr-backend-rryr.onrender.com/health"
+    }
+  ]
+}

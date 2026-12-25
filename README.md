@@ -6,7 +6,10 @@ End-to-end AI agent system that saves failed Cash-on-Delivery (COD) shipments ac
 
 ## Live Deployment
 
-- **Frontend (Vercel):** https://dellivery-ndr-pi.vercel.app/
+- **Frontend & Proxied API (Vercel):** https://dellivery-ndr-pi.vercel.app/
+  - Vercel rewrites `/api/:path*` and `/health` to the Render FastAPI backend (`frontend/vercel.json`), so both the Ops Console and `/api/eval/*` hooks work directly from this single URL.
+- **Test Logins / Access:** No login required for the pilot console. Automated evaluation hooks (`/api/eval/conversations` and `/api/eval/conversations/{id}/messages`) are enabled via `ENABLE_EVAL_API=true` and accept the caller's own `tms_api_key` per conversation.
+- **Architecture & Data Model:** See [ARCHITECTURE.md](ARCHITECTURE.md) and [docs/discovery.md](docs/discovery.md).
 
 ---
 
@@ -126,6 +129,13 @@ python eval/run_eval.py --limit 3 --delay 6 --dataset "<path/to/sample_conversat
    - `CORS_ORIGINS=https://<your-frontend-domain>`
 4. Deploy `frontend/` (Vercel / Netlify) with `VITE_API_BASE_URL=https://<your-backend-domain>`.
 5. Verify `/health` and run a smoke test against `POST /api/eval/conversations` with a live sandbox AWB.
+
+---
+
+## AI Usage Log
+
+- **Runtime AI (in-app agent):** Groq OpenAI-compatible API (`qwen/qwen3.8-27b`, with configurable `OPENAI_FALLBACK_MODEL=openai/gpt-oss-20b` failover on HTTP `429`), called strictly with PII-masked prompts. Deterministic Python rules handle `STOP`, abuse, no-promise filtering, IST dates/Sundays, pincode checks, and offline fallback.
+- **Development Assistance:** Built iteratively with AI coding assistance (architecture scoping, scaffolding, refactoring, test generation, and UI polish). All code, guardrails, TMS contracts, unit tests (`19/19`), eval benchmarks (`300/300`), and live sandbox write-backs (`5/5`) were reviewed, tested, and verified directly.
 
 ---
 
