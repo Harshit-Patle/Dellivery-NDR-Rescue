@@ -11,7 +11,7 @@ import {
   X,
 } from 'lucide-react';
 import { api } from '../api';
-import type { ChatSessionResponse, MessageItem } from '../types';
+import type { ChatSessionResponse, ConversationSummary, MessageItem } from '../types';
 
 const SCENARIO_GROUPS = [
   {
@@ -152,10 +152,37 @@ export function CustomerChat() {
 
   const [session, setSession] = useState<ChatSessionResponse | null>(null);
   const [messages, setMessages] = useState<MessageItem[]>([]);
+  const [existingConvs, setExistingConvs] = useState<ConversationSummary[]>([]);
+  const [loadedConvId, setLoadedConvId] = useState<string>('');
   const [input, setInput] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const endRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    api
+      .listConversations({ limit: '500' })
+      .then(setExistingConvs)
+      .catch(() => {
+        /* non-fatal if backend is still waking up */
+      });
+  }, []);
+
+  async function loadExistingConversation(convId: string) {
+    setLoadedConvId(convId);
+    if (!convId) return;
+    setBusy(true);
+    setError(null);
+    try {
+      const s = await api.getChatSession(convId);
+      setSession(s);
+      setMessages(s.messages);
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
 
   useEffect(() => {
     endRef.current?.scrollIntoView({ behavior: 'smooth' });
@@ -171,6 +198,11 @@ export function CustomerChat() {
       });
       setSession(s);
       setMessages(s.messages);
+      setLoadedConvId('');
+      api
+        .listConversations({ limit: '500' })
+        .then(setExistingConvs)
+        .catch(() => {});
     } catch (e) {
       setError((e as Error).message);
     } finally {
@@ -240,6 +272,30 @@ export function CustomerChat() {
               <span className="card-title">Scenario Setup</span>
             </div>
             <div className="form-stack">
+              <div className="field">
+                <label htmlFor="existing-conv-select">
+                  Open Any Synced User ({existingConvs.length})
+                </label>
+                <select
+                  id="existing-conv-select"
+                  className="select"
+                  value={loadedConvId}
+                  onChange={(e) => void loadExistingConversation(e.target.value)}
+                  disabled={busy || existingConvs.length === 0}
+                >
+                  <option value="">
+                    {existingConvs.length === 0
+                      ? 'No synced users yet — launch below'
+                      : 'Select any synced customer / AWB…'}
+                  </option>
+                  {existingConvs.map((c) => (
+                    <option key={c.id} value={c.id}>
+                      {c.awb} · {c.customer_name_masked} · {c.language.toUpperCase()} · {c.brand} ({c.status.replace(/_/g, ' ')})
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div style={{ borderTop: '1px solid var(--border)', margin: '2px 0' }} />
               <div className="field">
                 <label>Quick Customer Personas</label>
                 <div className="chip-grid" style={{ marginTop: 2 }}>
