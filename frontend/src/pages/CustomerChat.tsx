@@ -577,16 +577,16 @@ export function CustomerChat() {
           </div>
 
           {/* Telemetry & Quick Chips */}
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
             <div className="card">
-              <div className="card-header">
+              <div className="card-header" style={{ padding: '9px 14px' }}>
                 <span className="card-title">Live Agent State</span>
-                <ShieldCheck size={15} color="#0d9488" />
+                <ShieldCheck size={14} color="#0d9488" />
               </div>
-              <div className="form-stack">
+              <div className="form-stack" style={{ padding: '10px 14px', gap: 8 }}>
                 {session ? (
                   <>
-                    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 6 }}>
+                    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 5 }}>
                       {[
                         { key: 'COLLECTING', label: '1. Collect' },
                         { key: 'AWAITING_CONFIRMATION', label: '2. Confirm' },
@@ -601,9 +601,9 @@ export function CustomerChat() {
                             key={step.key}
                             style={{
                               textAlign: 'center',
-                              fontSize: 11,
+                              fontSize: 10.5,
                               fontWeight: 600,
-                              padding: '5px 4px',
+                              padding: '3px 4px',
                               borderRadius: 6,
                               border: '1px solid',
                               borderColor: isCurrent || isDone ? 'var(--accent)' : 'var(--border)',
@@ -616,39 +616,40 @@ export function CustomerChat() {
                         );
                       })}
                     </div>
-                    <div className="kv-grid">
-                      <div className="kv-box">
-                        <div className="kv-label">Status</div>
-                        <div className="kv-val">{STATE_LABELS[session.state] || session.state}</div>
+                    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: 6 }}>
+                      <div className="kv-box" style={{ padding: '6px 9px' }}>
+                        <div className="kv-label" style={{ fontSize: 9.5, marginBottom: 1 }}>Status</div>
+                        <div className="kv-val" style={{ fontSize: 12 }}>{STATE_LABELS[session.state] || session.state}</div>
                       </div>
-                      <div className="kv-box">
-                        <div className="kv-label">Language</div>
-                        <div className="kv-val" style={{ textTransform: 'uppercase' }}>{session.language}</div>
+                      <div className="kv-box" style={{ padding: '6px 9px' }}>
+                        <div className="kv-label" style={{ fontSize: 9.5, marginBottom: 1 }}>Language</div>
+                        <div className="kv-val" style={{ fontSize: 12, textTransform: 'uppercase' }}>{session.language}</div>
                       </div>
-                      <div className="kv-box">
-                        <div className="kv-label">Outcome</div>
-                        <div className="kv-val" style={{ textTransform: 'capitalize' }}>
+                      <div className="kv-box" style={{ padding: '6px 9px' }}>
+                        <div className="kv-label" style={{ fontSize: 9.5, marginBottom: 1 }}>Outcome</div>
+                        <div className="kv-val" style={{ fontSize: 12, textTransform: 'capitalize' }}>
                           {session.outcome ? session.outcome.replace(/_/g, ' ') : 'In progress'}
                         </div>
                       </div>
-                      <div className="kv-box">
-                        <div className="kv-label">STOP Opt-Out</div>
-                        <div className="kv-val" style={{ color: session.opted_out ? 'var(--danger)' : 'var(--ok)' }}>
+                      <div className="kv-box" style={{ padding: '6px 9px' }}>
+                        <div className="kv-label" style={{ fontSize: 9.5, marginBottom: 1 }}>STOP Opt-Out</div>
+                        <div className="kv-val" style={{ fontSize: 12, color: session.opted_out ? 'var(--danger)' : 'var(--ok)' }}>
                           {session.opted_out ? 'Blocked' : 'Active'}
                         </div>
                       </div>
                     </div>
                     {session.state === 'AWAITING_CONFIRMATION' && (
-                      <div className="toast toast-ok" style={{ marginBottom: 0, fontSize: 12 }}>
-                        Next step: click <strong>Yes, correct</strong> below to confirm and write to TMS.
+                      <div className="toast toast-ok" style={{ marginBottom: 0, padding: '6px 10px', fontSize: 11.5 }}>
+                        Click <strong>Yes, correct</strong> below to confirm &amp; write to TMS.
                       </div>
                     )}
                     {session.opted_out && (
-                      <div className="toast toast-err" style={{ marginBottom: 0, fontSize: 12 }}>
-                        <span>Opted out (STOP). Future replies are blocked.</span>
+                      <div className="toast toast-err" style={{ marginBottom: 0, padding: '6px 10px', fontSize: 11.5 }}>
+                        <span>Opted out (STOP).</span>
                         <button
                           type="button"
                           className="btn btn-sm"
+                          style={{ height: 24, padding: '0 8px', fontSize: 11 }}
                           disabled={busy}
                           onClick={() => void sendText('hi')}
                         >
@@ -658,29 +659,25 @@ export function CustomerChat() {
                     )}
                   </>
                 ) : (
-                  <div className="card-meta">
-                    Pick a synced user or click <strong>Launch WhatsApp Chat</strong> to see live state, language detection, and next-step hints.
+                  <div className="card-meta" style={{ fontSize: 12 }}>
+                    Select or launch a chat to see live state and next-step hints.
                   </div>
                 )}
               </div>
             </div>
 
             <div className="card">
-              <div className="card-header">
+              <div className="card-header" style={{ padding: '9px 14px' }}>
                 <span className="card-title">Quick Test Messages</span>
-                <span className="card-meta">Hover to preview text</span>
+                <span className="card-meta" style={{ fontSize: 11 }}>Hover to preview</span>
               </div>
-              <div className="form-stack" style={{ gap: 13 }}>
-                {!session && (
-                  <div className="card-meta" style={{ fontSize: 11.5 }}>
-                    Start or select a conversation on the left to enable these one-click messages.
-                  </div>
-                )}
+              <div className="form-stack" style={{ padding: '10px 14px', gap: 9 }}>
                 {SCENARIO_GROUPS.map((group) => (
-                  <div key={group.label} className="chip-section">
-                    <div className="chip-section-label">{group.label}</div>
-                    <div style={{ fontSize: 11.5, color: 'var(--muted)' }}>{group.hint}</div>
-                    <div className="chip-grid">
+                  <div key={group.label} className="chip-section" style={{ gap: 4 }}>
+                    <div className="chip-section-label" style={{ fontSize: 10 }} title={group.hint}>
+                      {group.label}
+                    </div>
+                    <div className="chip-grid" style={{ gap: 5, marginTop: 0 }}>
                       {group.items.map((item) => {
                         const highlightConfirm =
                           session?.state === 'AWAITING_CONFIRMATION' && item.label === 'Yes, correct';
@@ -689,16 +686,18 @@ export function CustomerChat() {
                             key={item.label}
                             type="button"
                             className={`chip ${group.danger ? 'chip-danger' : ''}`}
-                            style={
-                              highlightConfirm
+                            style={{
+                              padding: '3px 9px',
+                              fontSize: 11.5,
+                              ...(highlightConfirm
                                 ? {
                                     background: 'var(--accent)',
                                     borderColor: 'var(--accent)',
                                     color: '#fff',
                                     fontWeight: 600,
                                   }
-                                : undefined
-                            }
+                                : {}),
+                            }}
                             title={`Sends: "${item.text}"`}
                             disabled={!session || busy}
                             onClick={() => void sendText(item.text)}
