@@ -153,10 +153,9 @@ async def _call_openai(
         "Content-Type": "application/json",
     }
     models_to_try = [settings.openai_model]
-    # On Groq free tier, each model has its own 10 RPM / 100 RPD quota.
-    # Fail over once to openai/gpt-oss-20b on HTTP 429 to double burst headroom.
-    if "api.groq.com" in base_url and settings.openai_model != "openai/gpt-oss-20b":
-        models_to_try.append("openai/gpt-oss-20b")
+    fallback_model = (settings.openai_fallback_model or "").strip()
+    if fallback_model and fallback_model != settings.openai_model:
+        models_to_try.append(fallback_model)
 
     async with httpx.AsyncClient(timeout=20.0) as client:
         resp: httpx.Response | None = None

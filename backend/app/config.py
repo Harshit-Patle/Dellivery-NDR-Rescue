@@ -29,6 +29,7 @@ class Settings(BaseSettings):
     openai_api_key: str = ""
     openai_base_url: str = "https://api.openai.com/v1"
     openai_model: str = "gpt-4o-mini"
+    openai_fallback_model: str = ""
     usd_to_inr: float = 85.0
 
     pilot_pack_dir: str = "../1797841775583-dellivery_pack_v1.1"

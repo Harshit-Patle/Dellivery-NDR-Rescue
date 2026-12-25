@@ -33,7 +33,7 @@ class ChatStartRequest(BaseModel):
     awb: str | None = None
     reason_code: str = "CUSTOMER_NOT_REACHABLE"
     language: str | None = None
-    brand: str = "boAt"
+    brand: str = "Dellivery Brand"
     customer_name: str = "Aarav Mehta"
     customer_phone: str = "9876543210"
     city: str = "Bengaluru"

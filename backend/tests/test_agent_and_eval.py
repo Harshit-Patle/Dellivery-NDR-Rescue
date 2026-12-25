@@ -268,6 +268,7 @@ async def test_groq_429_fails_over_to_backup_model():
         openai_api_key="test-key",
         openai_base_url="https://api.groq.com/openai/v1",
         openai_model="qwen/qwen3.8-27b",
+        openai_fallback_model="openai/gpt-oss-20b",
     )
     res = await call_llm_json(settings=s, system_prompt="sys", masked_user_prompt="usr")
     assert res is not None

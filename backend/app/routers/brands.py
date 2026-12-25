@@ -10,19 +10,6 @@ from app.schemas import BrandConfigDTO
 
 router = APIRouter(prefix="/api/brands", tags=["brands"])
 
-DEFAULT_BRANDS = [
-    ("boAt", "warm_concise", ["reattempt", "address_update", "prepaid", "rto"], ["en", "hinglish", "hi", "ta"]),
-    ("Bewakoof", "friendly_casual", ["reattempt", "address_update", "prepaid", "rto"], ["en", "hinglish", "hi"]),
-    ("Wakefit", "empathetic_formal", ["reattempt", "address_update", "prepaid", "rto"], ["en", "hinglish", "hi", "ta"]),
-    ("Mamaearth", "warm_concise", ["reattempt", "address_update", "prepaid", "rto"], ["en", "hinglish", "hi", "ta"]),
-    ("Plum", "warm_concise", ["reattempt", "address_update", "prepaid", "rto"], ["en", "hinglish", "hi", "ta"]),
-    ("Snitch", "friendly_casual", ["reattempt", "address_update", "prepaid", "rto"], ["en", "hinglish", "hi", "ta"]),
-    ("The Souled Store", "friendly_casual", ["reattempt", "address_update", "prepaid", "rto"], ["en", "hinglish", "hi", "ta"]),
-    ("Bombay Shaving Co", "warm_concise", ["reattempt", "address_update", "prepaid", "rto"], ["en", "hinglish", "hi", "ta"]),
-    ("Lenskart Lite", "empathetic_formal", ["reattempt", "address_update", "prepaid", "rto"], ["en", "hinglish", "hi", "ta"]),
-    ("Sugar Cosmetics", "warm_concise", ["reattempt", "address_update", "prepaid", "rto"], ["en", "hinglish", "hi", "ta"]),
-]
-
 
 @router.get("", response_model=list[BrandConfigDTO])
 def list_brands(db: Session = Depends(get_db)) -> list[BrandConfigDTO]:
@@ -30,21 +17,7 @@ def list_brands(db: Session = Depends(get_db)) -> list[BrandConfigDTO]:
     existing_names = {r.brand_name for r in existing_rows}
     changed = False
 
-    # Ensure all 10 pilot brands exist
-    for name, tone, actions, langs in DEFAULT_BRANDS:
-        if name not in existing_names:
-            db.add(
-                BrandConfig(
-                    brand_name=name,
-                    tone=tone,
-                    allowed_actions=actions,
-                    allowed_languages=langs,
-                )
-            )
-            existing_names.add(name)
-            changed = True
-
-    # Auto-discover any extra brand seen in synced NDR events
+    # Auto-discover every distinct brand present in synced NDR events (nothing hardcoded).
     ndr_brands = db.execute(
         select(NdrEvent.brand).where(NdrEvent.brand.is_not(None), NdrEvent.brand != "").distinct()
     ).scalars().all()
