@@ -12,7 +12,14 @@ from datetime import datetime
 from typing import Any, Awaitable, Callable
 
 from app.config import Settings
-from app.services.dates import format_date_human, resolve_reattempt_date, valid_reattempt_dates
+from app.services.dates import (
+    WEEKDAY_NAMES_EN,
+    format_date_human,
+    parse_weekday_offset,
+    resolve_reattempt_date,
+    today_ist,
+    valid_reattempt_dates,
+)
 from app.services.llm import LlmResult, call_llm_json
 from app.services.pii import build_mask_context, sanitize_no_promise
 
@@ -487,7 +494,10 @@ async def process_customer_turn(
     llm_result: LlmResult | None = None
     llm_data: dict[str, Any] = {}
     if settings.llm_provider.lower() != "rules":
+        today = today_ist(now)
+        valid_dates = valid_reattempt_dates(now)
         user_prompt = (
+            f"Today (IST): {WEEKDAY_NAMES_EN[today.weekday()]}, {today.isoformat()}\n"
             f"NDR reason: {reason_code}\n"
             f"Current state: {state}\n"
             f"Brand: {brand} (tone: {brand_tone})\n"
@@ -496,7 +506,7 @@ async def process_customer_turn(
             f"City: {city}\n"
             f"Pending action: {pending}\n"
             f"Customer message (PII masked): {masked_customer_text}\n"
-            f"Valid IST dates: {[d.isoformat() for d in valid_reattempt_dates(now)]}"
+            f"Valid IST dates: {[f'{WEEKDAY_NAMES_EN[d.weekday()]} {d.isoformat()}' for d in valid_dates]}"
         )
         llm_result = await call_llm_json(
             settings=settings,
@@ -608,10 +618,46 @@ async def process_customer_turn(
         or llm_intent == "address_update"
     )
     day_offset, slot = _extract_reattempt(text)
-    if day_offset is None and isinstance(llm_data.get("day_offset"), int):
+    weekday_err: str | None = None
+    if day_offset is None:
+        wd_offset, weekday_err = parse_weekday_offset(text, now=now)
+        if wd_offset is not None:
+            day_offset = wd_offset
+    if day_offset is None and weekday_err is None and isinstance(llm_data.get("day_offset"), int):
         day_offset = llm_data["day_offset"]
     if slot is None and llm_data.get("slot") in ("morning", "afternoon", "evening"):
         slot = llm_data["slot"]
+
+    # Merge any partial re-attempt info saved from the previous turn (e.g., Turn 1 "saturday", Turn 2 "evening").
+    if pending and pending.get("action") == "reattempt" and not pending.get("ready"):
+        if day_offset is None and weekday_err is None and pending.get("day_offset") is not None:
+            day_offset = int(pending["day_offset"])
+        if slot is None and pending.get("slot") in ("morning", "afternoon", "evening"):
+            slot = pending["slot"]
+
+    # Explicit Sunday or out-of-window weekday feedback
+    if weekday_err in ("sunday", "out_of_range") and "reattempt" in allowed_actions:
+        valid_str = ", ".join(format_date_human(d, lang) for d in valid_reattempt_dates(now))
+        partial_pending = {"action": "reattempt", "ready": False}
+        if slot:
+            partial_pending["slot"] = slot
+        if weekday_err == "sunday":
+            reply = _t(
+                lang,
+                f"We don't deliver on Sundays. Please pick one of these available days: {valid_str}" + (f" ({slot} slot)." if slot else "."),
+                f"Sunday ko delivery nahi hoti. Kripya inmein se koi din chunein: {valid_str}" + (f" ({slot} slot)." if slot else "."),
+                f"रविवार को डिलीवरी नहीं होती। कृपया इनमें से कोई उपलब्ध दिन चुनें: {valid_str}" + (f" ({slot})।" if slot else "।"),
+                f"ஞாயிறன்று டெலிவரி இல்லை. தயவுசெய்து இந்த நாட்களில் ஒன்றை தேர்வு செய்யவும்: {valid_str}" + (f" ({slot})." if slot else "."),
+            )
+        else:
+            reply = _t(
+                lang,
+                f"We can only schedule re-attempts from today up to 3 days ahead (no Sundays). Available days: {valid_str}.",
+                f"Hum sirf aaj se 3 din tak (Sunday chhodkar) re-attempt schedule kar sakte hain. Available din: {valid_str}.",
+                f"हम केवल आज से 3 दिन आगे तक (रविवार छोड़कर) दोबारा डिलीवरी शेड्यूल कर सकते हैं। उपलब्ध दिन: {valid_str}।",
+                f"இன்று முதல் 3 நாட்கள் வரை (ஞாயிறு தவிர) மட்டுமே மீண்டும் திட்டமிட முடியும். கிடைக்கும் நாட்கள்: {valid_str}.",
+            )
+        return _safe_return(reply, "COLLECTING", "awaiting_reply", lang, ctx, partial_pending, llm_result, masked_customer_text)
 
     # Prefer explicit RTO / prepaid / address / reattempt in clear order
     if has_rto and "rto" in allowed_actions and not (day_offset is not None and slot):

@@ -1,6 +1,6 @@
 from datetime import datetime, timezone
 
-from app.services.dates import resolve_reattempt_date, validate_explicit_date
+from app.services.dates import parse_weekday_offset, resolve_reattempt_date, validate_explicit_date
 from app.services.pii import build_mask_context, contains_raw_phone, sanitize_no_promise
 
 
@@ -48,3 +48,15 @@ def test_ist_sunday_is_skipped():
     bad_date, err = validate_explicit_date("2026-12-27", now=saturday_ist)
     assert bad_date is None
     assert err == "sunday"
+
+
+def test_parse_weekday_names_multilingual():
+    # Friday 2026-12-25 14:30 UTC == 20:00 IST
+    friday_ist = datetime(2026, 12, 25, 14, 30, tzinfo=timezone.utc)
+    assert parse_weekday_offset("saturday", now=friday_ist) == (1, None)
+    assert parse_weekday_offset("Saturday evening", now=friday_ist) == (1, None)
+    assert parse_weekday_offset("shaniwar", now=friday_ist) == (1, None)
+    assert parse_weekday_offset("शनिवार शाम", now=friday_ist) == (1, None)
+    assert parse_weekday_offset("monday", now=friday_ist) == (3, None)
+    assert parse_weekday_offset("sunday", now=friday_ist) == (None, "sunday")
+    assert parse_weekday_offset("wednesday", now=friday_ist) == (None, "out_of_range")

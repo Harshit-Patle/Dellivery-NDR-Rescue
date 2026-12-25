@@ -274,3 +274,58 @@ async def test_groq_429_fails_over_to_backup_model():
     assert res.model == "openai/gpt-oss-20b"
     assert res.data["intent"] == "reattempt"
     assert route.call_count == 2
+
+
+@respx.mock
+def test_weekday_only_then_slot_multi_turn_and_sunday_rejected(eval_client):
+    respx.get("https://mock-tms.local/v1/ndr").mock(
+        return_value=httpx.Response(
+            200,
+            json={
+                "items": [
+                    {
+                        "ndr_id": "NDREVAL6",
+                        "awb": "DLV600",
+                        "brand": "boAt",
+                        "reason_code": "CUSTOMER_NOT_REACHABLE",
+                        "cod_amount": 899,
+                        "customer": {"name": "Aarav", "phone": "9876543210", "preferred_language": "en"},
+                        "address": {"line1": "12 MG Rd", "city": "Bengaluru", "pincode": "560038"},
+                    }
+                ],
+                "next_page": None,
+            },
+        )
+    )
+    reattempt_route = respx.post("https://mock-tms.local/v1/shipments/DLV600/reattempt").mock(
+        return_value=httpx.Response(200, json={"scheduled": True})
+    )
+
+    cid = eval_client.post("/api/eval/conversations", json={"awb": "DLV600", "tms_api_key": "k6"}).json()["conversation_id"]
+
+    # Customer explicitly asks for Sunday -> rejected politely with available days
+    r_sun = eval_client.post(f"/api/eval/conversations/{cid}/messages", json={"text": "sunday"})
+    assert "don't deliver on sundays" in r_sun.json()["messages"][0]["text"].lower()
+    assert reattempt_route.call_count == 0
+
+    from app.services.dates import WEEKDAY_NAMES_EN, valid_reattempt_dates
+
+    # Pick a guaranteed valid non-Sunday weekday in today..+3 days (IST)
+    target_date = valid_reattempt_dates()[-1]
+    target_weekday = WEEKDAY_NAMES_EN[target_date.weekday()].lower()
+
+    # Customer gives weekday name only -> asks for slot (saves day_offset!)
+    r_sat = eval_client.post(f"/api/eval/conversations/{cid}/messages", json={"text": target_weekday})
+    assert "slot" in r_sat.json()["messages"][0]["text"].lower()
+    assert reattempt_route.call_count == 0
+
+    # Customer gives slot only -> merges saved weekday and asks confirmation!
+    r_slot = eval_client.post(f"/api/eval/conversations/{cid}/messages", json={"text": "evening"})
+    msg_slot = r_slot.json()["messages"][0]["text"].lower()
+    assert target_weekday in msg_slot and "evening" in msg_slot and "confirm" in msg_slot
+    assert reattempt_route.call_count == 0
+
+    # Confirm -> writes back to TMS once!
+    r_yes = eval_client.post(f"/api/eval/conversations/{cid}/messages", json={"text": "yes"})
+    assert "scheduled" in r_yes.json()["messages"][0]["text"].lower()
+    assert reattempt_route.call_count == 1
